@@ -6,3 +6,8 @@ dist/
 .DS_Store
 .playwright-cli/
 .impeccable/config.local.json
+scripts/blender/.textures/
+scripts/blender/.out/
+__pycache__/
+# Reference screenshots of the robot, not site files
+assets/ranger2-ref/
