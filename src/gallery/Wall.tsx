@@ -4,7 +4,7 @@ import { AdditiveBlending, type Group, CylinderGeometry, type Mesh, MeshBasicMat
 import { BEHIND } from './glass';
 import type { Assets } from './models';
 import poses from './poses.json';
-import { motion, tileX } from './state';
+import { motion, step, tileX } from './state';
 import { FLOOR, LIGHT, noise, stone } from './stone';
 
 const TOP = poses.height;
@@ -59,13 +59,14 @@ export function Wall({ nodes, stone: pictures, air }: { nodes: Assets['nodes']; 
 
   useFrame((_, delta) => {
     const dark = Math.pow(1 - Math.min(1, motion.t), 1.6);
-    if (!motion.still) haze.uniforms.uTime.value += delta;
+    if (!motion.still) haze.uniforms.uTime.value += step(delta);
     haze.uniforms.uPower.value = dark;
     haze.visible = dark > 0.01;
     if (lamps.current) lamps.current.visible = dark > 0.004;
-    spots.forEach((i) => {
+    for (let i = 0; i < 6; i++) {
       const w = motion.weight[i] * dark;
-      for (const m of [mats[i].wall, mats[i].inside]) {
+      for (let k = 0; k < 2; k++) {
+        const m = k ? mats[i].inside : mats[i].wall;
         m.uniforms.uLamp.value = w * LIGHT;
         m.uniforms.uRoom.value = dark;
         m.uniforms.uBlur.value = motion.t * 3.5;
@@ -74,7 +75,7 @@ export function Wall({ nodes, stone: pictures, air }: { nodes: Assets['nodes']; 
       // Only a swelling lamp is bright enough to glow past its rim.
       const b = 1.2 * w + 5.2 * w * w;
       discs[i].color.setRGB(b, b * (0.8 + 0.06 * w), b * (0.56 + 0.1 * w));
-    });
+    }
   });
 
   const part = (name: string, material: ShaderMaterial, seen: boolean) => {

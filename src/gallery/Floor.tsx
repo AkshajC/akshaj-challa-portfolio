@@ -1,10 +1,10 @@
 import { useFrame } from '@react-three/fiber';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import {
   HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, type Object3D, PerspectiveCamera, PlaneGeometry, ShaderMaterial, Vector3, WebGLRenderTarget,
 } from 'three';
 import { small } from './models';
-import { motion } from './state';
+import { motion, pace, step } from './state';
 import { FLOOR, noise } from './stone';
 
 /** Polished black stone. Nearly a mirror beside the wall, softer and dimmer toward the viewer. */
@@ -68,8 +68,18 @@ export function Floor({ hide, show, skip }: { hide: Object3D; show: Object3D; sk
   useEffect(() => () => target.dispose(), [target]);
 
   const seam = useMemo(() => new Vector3(), []);
+  const hidden = useMemo(() => [] as Object3D[], []);
+  const drawn = useRef(0);
   useFrame(({ gl, scene, camera }, delta) => {
-    if (!motion.still) uniforms.uTime.value += delta;
+    // At 30 frames a second the reflection is drawn smaller and without smoothing. It is blurred on the floor anyway.
+    if (drawn.current !== pace.level) {
+      drawn.current = pace.level;
+      const light = pace.level > 0;
+      target.setSize(Math.round((small ? 640 : 1152) * (light ? 0.66 : 1)), Math.round((small ? 384 : 448) * (light ? 0.66 : 1)));
+      target.samples = light ? 0 : 4;
+      target.dispose();
+    }
+    if (!motion.still) uniforms.uTime.value += step(delta);
     uniforms.uMist.value = 1 - motion.t;
     uniforms.uOpen.value = motion.t;
     camera.updateMatrixWorld();
@@ -85,10 +95,14 @@ export function Floor({ hide, show, skip }: { hide: Object3D; show: Object3D; sk
     uniforms.uAt.value.copy(HALF).multiply(eye.projectionMatrix).multiply(eye.matrixWorldInverse);
     uniforms.uTall.value = 1 / half;
 
-    const seen = [mesh, hide, ...(skip.current ? [skip.current] : [])].filter((o) => o.visible);
-    for (const o of seen) o.visible = false;
+    hidden.length = 0;
+    if (mesh.visible) hidden.push(mesh);
+    if (hide.visible) hidden.push(hide);
+    if (skip.current?.visible) hidden.push(skip.current);
+    for (const o of hidden) o.visible = false;
     show.visible = true;
-    const [before, shadows] = [gl.getRenderTarget(), gl.shadowMap.autoUpdate];
+    const before = gl.getRenderTarget();
+    const shadows = gl.shadowMap.autoUpdate;
     gl.shadowMap.autoUpdate = false;
     gl.setRenderTarget(target);
     gl.clear();
@@ -96,7 +110,7 @@ export function Floor({ hide, show, skip }: { hide: Object3D; show: Object3D; sk
     gl.setRenderTarget(before);
     gl.shadowMap.autoUpdate = shadows;
     show.visible = false;
-    for (const o of seen) o.visible = true;
+    for (const o of hidden) o.visible = true;
   }, 0.5);
   return <primitive object={mesh} />;
 }

@@ -1,8 +1,8 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { MathUtils, type PerspectiveCamera } from 'three';
 import poses from './poses.json';
-import { get, isTall, motion, PANEL, span, tileX, worldZoom } from './state';
+import { get, isTall, motion, PANEL, span, spring, step, tileX, worldZoom } from './state';
 
 export const DISTANCE = 16; // inside a world
 export const NEAR = 9.5; // in the gallery: close enough for the alcoves to look deep
@@ -13,6 +13,18 @@ const FLOOR_LINE = 0.7; // how far down the screen the wall meets the floor
 const FIELD_VIEW = { fov: 42, y: poses.floor + 1.95, pitch: 0.2 };
 
 const approach = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
+/** The journey between gallery and world: its aim eases in at this rate, and the journey follows it on a spring of this rate. */
+const [AIM, JOURNEY] = [12, 6.2];
+/** The camera's moves along the wall, and its lean with the pointer: springs, so they ease in as well as out. */
+const [PAN, PAN_QUICK, LEAN_RATE] = [7.9, 22, 7];
+/** The pointer arrives in uneven bursts, so where it points is itself eased at this rate before the camera follows it. */
+const POINTER = 18;
+const hand = { x: 0, y: 0, on: false };
+/** Springs are worked in steps of this length, so the journey is the same at 30, 60 and 120 frames a second. */
+const TICK = 1 / 240;
+const journey = { x: 0, v: 0 };
+const pan = { x: 0, v: 0 };
+const leaning = [{ x: 0, v: 0 }, { x: 0, v: 0 }];
 
 /** Moves the camera, the spotlights and the journey between gallery and world. */
 export function Rig() {
@@ -20,28 +32,35 @@ export function Rig() {
 
   useEffect(() => {
     const s = get();
-    if (s.open) [motion.t, motion.tv] = [1, 0];
+    if (s.open) [motion.t, motion.tv, motion.aim] = [1, 0, 1];
     // Start at the left end, on the strongest exhibit, with the row running off to the right.
     const reach = Math.max(0, (6 * poses.tile - span(size.width, size.height)) / 2 + 0.12);
     motion.x = MathUtils.clamp(s.focus >= 0 ? tileX(s.focus) : -Infinity, -reach, reach);
   }, []);
 
+  const railEl = useRef<HTMLElement | null>(null);
+  const railX = useRef(NaN);
+
   useFrame((_, delta) => {
-    const dt = Math.min(delta, 1 / 20);
+    const dt = step(delta);
     const { focus, open, quick } = get();
     const m = motion;
     const cam = (m.camera = camera) as PerspectiveCamera;
 
-    // One critically damped spring runs the whole journey, so it can turn back at any moment.
+    // A critically damped spring runs the whole journey, so it can turn back at any moment. It chases an aim that eases in,
+    // so it sets off without a jolt and covers less ground in any one frame.
     const goal = open ? 1 : 0;
-    if (m.still) [m.t, m.tv] = [goal, 0];
-    else {
-      const w = 5.4;
-      for (let i = 0; i < 2; i++) {
-        m.tv += (w * w * (goal - m.t) - 2 * w * m.tv) * (dt / 2);
-        m.t += m.tv * (dt / 2);
+    if (m.still) [m.t, m.tv, m.aim] = [goal, 0, goal];
+    else if (m.t !== goal || m.tv !== 0 || m.aim !== goal) {
+      [journey.x, journey.v] = [m.t, m.tv];
+      const n = Math.max(1, Math.ceil(dt / TICK - 1e-6));
+      const h = dt / n;
+      for (let i = 0; i < n; i++) {
+        m.aim = goal + (m.aim - goal) * Math.exp(-AIM * h);
+        spring(journey, m.aim, JOURNEY, h);
       }
-      if (Math.abs(goal - m.t) < 0.0004 && Math.abs(m.tv) < 0.002) [m.t, m.tv] = [goal, 0];
+      [m.t, m.tv] = [journey.x, journey.v];
+      if (Math.abs(goal - m.t) < 0.0004 && Math.abs(m.tv) < 0.002 && Math.abs(goal - m.aim) < 0.0004) [m.t, m.tv, m.aim] = [goal, 0, goal];
     }
 
     const lamp = m.still ? 1 : approach(quick ? 30 : 11, dt);
@@ -53,12 +72,25 @@ export function Rig() {
     // Along the wall: the phone scroller, the mouse, or the keyboard decides.
     const across = span(size.width, size.height);
     const reach = Math.max(0, (6 * poses.tile - across) / 2 + 0.12);
+    // Ease where the pointer is, so the camera follows a smooth path, not each event as it lands.
+    if (!hand.on || m.still) [hand.x, hand.y] = [m.pointer.x, m.pointer.y];
+    else {
+      const k = approach(POINTER, dt);
+      hand.x += (m.pointer.x - hand.x) * k;
+      hand.y += (m.pointer.y - hand.y) * k;
+    }
+    hand.on = m.pointer.active;
     let x = m.x;
     if (open) x = m.x;
     else if (m.scrollX !== null) x = m.scrollX;
-    else if (m.pointer.active) x = MathUtils.clamp(m.pointer.x * 1.5, -1, 1) * reach;
+    else if (m.pointer.active) x = MathUtils.clamp(hand.x * 1.5, -1, 1) * reach;
     else if (focus >= 0) x = MathUtils.clamp(tileX(focus), -reach, reach);
-    m.x = m.scrollX !== null || m.still ? x : m.x + (x - m.x) * approach(quick ? 14 : 5, dt);
+    if (m.scrollX !== null || m.still) [m.x, m.xv] = [x, 0];
+    else {
+      [pan.x, pan.v] = [m.x, m.xv];
+      spring(pan, x, quick ? PAN_QUICK : PAN, dt);
+      [m.x, m.xv] = [pan.x, pan.v];
+    }
 
     // Lens and framing.
     const t = m.t;
@@ -68,9 +100,19 @@ export function Rig() {
     const high = across / cam.aspect;
     const galleryY = poses.floor + (FLOOR_LINE - 0.5) * high;
     const field = open === 'scanner' || (!open && poses.poses && m.subject === 0) ? t : 0;
-    const lean = m.still || tall || !m.pointer.active ? [0, 0] : [m.pointer.x * LEAN[0], m.pointer.y * LEAN[1]];
-    for (const k of [0, 1]) m.lean[k] = m.still ? 0 : m.lean[k] + (lean[k] - m.lean[k]) * approach(4.5, dt);
-    const [leanX, leanY] = m.lean.map((v) => v * (1 - t));
+    // The camera leans after the pointer on a spring, never snapping to it.
+    const leans = !(m.still || tall || !m.pointer.active);
+    for (let k = 0; k < 2; k++) {
+      const s = leaning[k];
+      if (m.still) [s.x, s.v] = [0, 0];
+      else {
+        [s.x, s.v] = [m.lean[k], m.leanV[k]];
+        spring(s, leans ? (k ? hand.y : hand.x) * LEAN[k] : 0, LEAN_RATE, dt);
+      }
+      [m.lean[k], m.leanV[k]] = [s.x, s.v];
+    }
+    const leanX = m.lean[0] * (1 - t);
+    const leanY = m.lean[1] * (1 - t);
 
     cam.zoom = MathUtils.lerp(1, worldZoom(size.width, size.height), field);
     cam.fov = MathUtils.lerp(galleryFov, FIELD_VIEW.fov, field);
@@ -86,9 +128,13 @@ export function Rig() {
 
     // Keep the links lined up with the alcoves they belong to.
     if (m.scrollX === null) {
-      const rail = document.querySelector<HTMLElement>('[data-rail]');
-      if (rail) rail.style.transform = `translate3d(${(-m.x * size.width) / across}px,0,0)`;
-    }
+      railEl.current ??= document.querySelector<HTMLElement>('[data-rail]');
+      const px = Math.round((-m.x * size.width * 100) / across) / 100;
+      if (railEl.current && px !== railX.current) {
+        railX.current = px;
+        railEl.current.style.transform = `translate3d(${px}px,0,0)`;
+      }
+    } else railX.current = NaN;
   }, -2);
   return null;
 }

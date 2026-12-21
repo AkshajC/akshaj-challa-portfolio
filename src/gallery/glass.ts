@@ -41,6 +41,7 @@ function innerSides(env: Texture) {
  */
 export function castGlass(block: Mesh, env: Texture) {
   const target = new WebGLRenderTarget(768, 960, { type: HalfFloatType, samples: 4 });
+  let level = 0;
   const uniforms = { uBack: { value: target.texture }, uPatch: { value: new Vector4(0, 0, 1, 1) }, uView: { value: new Vector2(1, 1) }, uEdge: { value: 1 } };
   const material = new MeshPhysicalMaterial({ color: '#000', roughness: 0.03, ior: 1.46, specularIntensity: 0.45, envMap: env });
   material.onBeforeCompile = (s) => {
@@ -94,14 +95,14 @@ export function castGlass(block: Mesh, env: Texture) {
     look(gl: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, root: Object3D) {
       camera.updateMatrixWorld();
       root.updateWorldMatrix(true, true);
-      let [x0, x1, y0, y1] = [1, -1, 1, -1];
+      let x0 = 1, x1 = -1, y0 = 1, y1 = -1;
       for (let i = 0; i < 8; i++) {
         p.set(i & 1 ? box.max.x : box.min.x, i & 2 ? box.max.y : box.min.y, i & 4 ? box.max.z : box.min.z).applyMatrix4(block.matrixWorld).project(camera);
-        [x0, x1, y0, y1] = [Math.min(x0, p.x), Math.max(x1, p.x), Math.min(y0, p.y), Math.max(y1, p.y)];
+        x0 = Math.min(x0, p.x), x1 = Math.max(x1, p.x), y0 = Math.min(y0, p.y), y1 = Math.max(y1, p.y);
       }
-      [x0, x1, y0, y1] = [Math.max(-1.1, x0 - 0.01), Math.min(1.1, x1 + 0.01), Math.max(-1.1, y0 - 0.01), Math.min(1.1, y1 + 0.01)];
+      x0 = Math.max(-1.1, x0 - 0.01), x1 = Math.min(1.1, x1 + 0.01), y0 = Math.max(-1.1, y0 - 0.01), y1 = Math.min(1.1, y1 + 0.01);
       if (x1 <= x0 || y1 <= y0 || !root.visible) return;
-      const [w, h] = [x1 - x0, y1 - y0];
+      const w = x1 - x0, h = y1 - y0;
       uniforms.uPatch.value.set((x0 + 1) / 2, (y0 + 1) / 2, w / 2, h / 2);
       gl.getDrawingBufferSize(uniforms.uView.value);
       crop.set(2 / w, 0, 0, -(x0 + x1) / w, 0, 2 / h, 0, -(y0 + y1) / h, 0, 0, 1, 0, 0, 0, 0, 1);
@@ -109,13 +110,22 @@ export function castGlass(block: Mesh, env: Texture) {
       eye.matrixWorldInverse.copy(camera.matrixWorldInverse);
       eye.projectionMatrix.multiplyMatrices(crop, camera.projectionMatrix);
       eye.projectionMatrixInverse.copy(eye.projectionMatrix).invert();
-      const [before, shadows] = [gl.getRenderTarget(), gl.shadowMap.autoUpdate];
+      const before = gl.getRenderTarget();
+      const shadows = gl.shadowMap.autoUpdate;
       gl.shadowMap.autoUpdate = false;
       gl.setRenderTarget(target);
       gl.clear();
       gl.render(scene, eye);
       gl.setRenderTarget(before);
       gl.shadowMap.autoUpdate = shadows;
+    },
+    /** At 30 frames a second the patch behind the glass is drawn smaller and with lighter smoothing. */
+    quality(to: number) {
+      if (to === level) return;
+      level = to;
+      target.setSize(to ? 576 : 768, to ? 720 : 960);
+      target.samples = to > 1 ? 0 : to ? 2 : 4;
+      target.dispose();
     },
     dispose: () => target.dispose(),
   };

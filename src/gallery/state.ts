@@ -22,10 +22,37 @@ export function set(patch: Partial<State>) {
 const subscribe = (f: () => void) => (listeners.add(f), () => void listeners.delete(f));
 export const useGallery = <T,>(pick: (s: State) => T) => useSyncExternalStore(subscribe, () => pick(state), () => pick(state));
 
+/** The longest step any motion takes in one frame, in seconds. A stall or a tab coming back never throws things forward. */
+export const STEP = 0.05;
+export const step = (delta: number) => (delta > 0 ? Math.min(delta, STEP) : 0);
+
+/**
+ * A critically damped spring, solved exactly rather than stepped, so it follows the same path at 30, 60 or 120 frames a second.
+ * `s.x` is where it is, `s.v` how fast it is going, `w` how quickly it settles (95% there after 4.74 / w seconds).
+ */
+export function spring(s: { x: number; v: number }, goal: number, w: number, dt: number) {
+  const d = s.x - goal;
+  const c = s.v + w * d;
+  const e = Math.exp(-w * dt);
+  s.x = goal + (d + c * dt) * e;
+  s.v = (s.v - w * c * dt) * e;
+}
+
+/**
+ * How the scene is drawn. 0 draws every frame the screen shows. 1 holds a steady 30 with lighter effects, for a machine or a
+ * battery saver that cannot keep 60, since an even 30 looks smoother than one that wavers between 40 and 60. 2 is lighter still.
+ */
+export const pace = { level: 0 };
+
 /** What is moving. Written once per frame and read by the scene, never by React. */
 export const motion = {
   t: 0, // 0 in the gallery, 1 inside a world
   tv: 0,
+  /** Where the journey is heading, eased in, so it starts gently instead of with a jolt. */
+  aim: 0,
+  /** How fast the camera is moving along the wall. */
+  xv: 0,
+  leanV: [0, 0],
   subject: 0, // the exhibit that is flying, kept while it returns
   weight: new Float32Array(6).fill(1),
   x: 0, // camera position along the wall, in metres

@@ -5,12 +5,14 @@ import { exhibits } from '../content/exhibits';
 import { Pins } from '../worlds/scanner/Pins';
 import { BEHIND, castGlass } from './glass';
 import poses from './poses.json';
-import { get, isTall, motion, tileX } from './state';
+import { get, isTall, motion, pace, step, tileX } from './state';
 import { LIGHT, noise } from './stone';
 
 const { degToRad, lerp, smoothstep } = MathUtils;
 /** Dragging turns the object while its world is open. */
 export const spin = { angle: 0, speed: 0, held: false };
+/** Set for a frame while the scene warms up, so every object's look in its own world is compiled before anyone clicks. */
+export const warm = { studio: false };
 /** How brightly each object is lit in its own world. Gold and bare metal have little of their own to show against black. */
 const SHOWN = [0.25, 1.5, 1.7, 1.5, 1.5, 4];
 /** The tallest an object may stand there, and the height of its middle, in metres. */
@@ -26,7 +28,7 @@ const WHEEL = 1.625 / 18;
 function wheels(robot: Object3D) {
   robot.updateMatrixWorld(true);
   const root = robot.matrixWorld.clone().invert();
-  const found: { mesh: InstancedMesh; base: Matrix4[]; x: number[]; roll: number[]; spin: Matrix4 }[] = [];
+  const found: { mesh: InstancedMesh; base: Matrix4[]; x: number[]; roll: number[] }[] = [];
   robot.getObjectByName('wheel')?.traverse((o) => {
     const mesh = o as InstancedMesh;
     if (!mesh.isInstancedMesh) return;
@@ -51,7 +53,7 @@ function wheels(robot: Object3D) {
     }
     mesh.userData.axle = axle;
     mesh.userData.centre = centre;
-    found.push({ mesh, base, x, roll, spin: new Matrix4() });
+    found.push({ mesh, base, x, roll });
   });
   return found;
 }
@@ -142,19 +144,21 @@ function Exhibit({ index, source, block, stand, env, studio, onGlass }: { index:
 
   useFrame((_, delta) => {
     if (!group.current) return;
+    const dt = step(delta);
     const mine = motion.subject === index;
     const t = mine ? motion.t : 0;
     const w = motion.weight[index];
     const lit = Math.max(0, (w - 1) / 0.75);
     if (mine) {
-      if (!spin.held) spin.speed *= Math.exp(-delta * 2.6);
-      spin.angle += spin.speed * delta;
+      if (!spin.held) spin.speed *= Math.exp(-dt * 2.6);
+      spin.angle += spin.speed * dt;
       if (t < 0.02 && !get().open) spin.angle = spin.speed = 0;
     }
 
     // Out through the opening first, then across to the middle. The robot turns to face out first, then drives, without a hop.
     const drives = drive.length > 0;
-    const out = drives ? smoothstep(t, 0.2, 0.95) : smoothstep(t, 0, 0.85);
+    // The drive keeps the journey's own ease rather than squeezing it into a shorter stretch, so no frame jumps far.
+    const out = drives ? MathUtils.clamp((t - 0.1) / 0.9, 0, 1) : smoothstep(t, 0, 0.85);
     const over = smoothstep(t, 0.12, 1);
     const facing = drives ? smoothstep(t, 0, 0.3) : over;
     const tall = isTall(size.width, size.height);
@@ -183,13 +187,14 @@ function Exhibit({ index, source, block, stand, env, studio, onGlass }: { index:
     const level = (0.35 + 0.65 * w) * LIGHT;
     const rest = level * others;
     const glow = mine ? lerp(level, SHOWN[index], motion.t) : rest;
-    const map = mine && motion.t > 0.5 ? studio : env;
+    const map = warm.studio || (mine && motion.t > 0.5) ? studio : env;
     for (const m of materials) {
       m.envMapIntensity = glow;
       if (m.name === 'gold') m.color.lerpColors(GOLD[0], GOLD[1], t);
       if (m.envMap !== map && !glass) m.envMap = map;
     }
     glass?.light(glow);
+    glass?.quality(pace.level);
   });
 
   // After everything has moved, and before the picture is drawn.
@@ -227,7 +232,7 @@ function Lamp() {
     const want = open || motion.t > 0.02 ? motion.subject : focus;
     // Dim before moving, so the light never jumps while it is on.
     if (at.current !== want) {
-      l.intensity *= Math.exp(-delta * 30);
+      l.intensity *= Math.exp(-step(delta) * 30);
       if (l.intensity < 1 || motion.still || at.current < 0) at.current = want;
     }
     if (at.current < 0) return void (l.intensity = 0);
@@ -239,7 +244,7 @@ function Lamp() {
     l.target.updateMatrixWorld();
     if (at.current === want) {
       const goal = lerp(Math.max(0, motion.weight[want] - 0.42) * 26, at.current === 0 ? 0 : 200, t);
-      l.intensity += (goal - l.intensity) * (1 - Math.exp(-delta * 14));
+      l.intensity += (goal - l.intensity) * (1 - Math.exp(-step(delta) * 14));
     }
   });
   return <spotLight ref={light} intensity={0} angle={0.8} penumbra={1} color="#ffdcb8" castShadow shadow-mapSize={[1024, 1024]} shadow-bias={-0.0004} shadow-normalBias={0.012} shadow-radius={5} onUpdate={(l) => l.layers.enable(BEHIND)} />;
