@@ -7,7 +7,7 @@ import {
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { DISTANCE } from '../../gallery/Rig';
 import poses from '../../gallery/poses.json';
-import { isTall, motion, PANEL, tileX } from '../../gallery/state';
+import { isTall, motion, PANEL, step, tileX } from '../../gallery/state';
 import { BOX, cuts, depth, focal, HANG, headOf, heightOf, N, rows, tray, unit } from './layout';
 import { scanner } from './store';
 
@@ -22,6 +22,15 @@ export const field = {
   tip: new Vector3(),
   onMove: null as null | ((x: number, y: number, r: number) => void),
 };
+
+/** The trays sit on the tray's top face. Made once, not every frame. */
+const LIFT = new Matrix4().makeTranslation(0, poses.tray[1] - 0.02, 0);
+/** The pins' springs are stiff, so they are worked in steps no longer than this, the same at any frame rate. */
+const TICK = 1 / 120;
+/** Where a red trade's head is on screen, and its radius there. Reused for every trade. */
+const spot = { x: 0, y: 0, r: 0 };
+/** Fingers are less exact than a mouse. */
+const coarse = typeof matchMedia === 'undefined' ? null : matchMedia('(pointer: coarse)');
 
 const smooth = (a: number, b: number, v: number) => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
@@ -164,7 +173,7 @@ export function Pins({ trayRef, env }: { trayRef: React.RefObject<Object3D | nul
   useFrame((_, delta) => {
     const s = scanner.get();
     const c = clock.current;
-    const dt = Math.min(delta, 1 / 20);
+    const dt = step(delta);
     const near = motion.subject === 0;
     const spread = near ? smooth(0.12, 1, motion.t) : 0;
     const wantSpace = s.step === 'cuts' && spread > 0.6 ? 1 : 0;
@@ -177,7 +186,7 @@ export function Pins({ trayRef, env }: { trayRef: React.RefObject<Object3D | nul
 
     trayRef.current?.updateWorldMatrix(true, false);
     if (trayRef.current) uniforms.uTray.value.copy(trayRef.current.matrixWorld);
-    uniforms.uTray.value.multiply(new Matrix4().makeTranslation(0, poses.tray[1] - 0.02, 0));
+    uniforms.uTray.value.multiply(LIFT);
     uniforms.uSpread.value = spread;
     uniforms.uSpace.value = c.space;
     uniforms.uTarget.value = cuts[s.subject].row;
@@ -201,11 +210,14 @@ export function Pins({ trayRef, env }: { trayRef: React.RefObject<Object3D | nul
     c.x += vx * dt;
     c.z += vz * dt;
     c.strength += ((h.inside && !motion.still && c.space < 0.1 ? 1 : 0) - c.strength) * (1 - Math.exp(-dt * 7));
-    for (const r of field.ripples) r.age += dt;
-    field.ripples = field.ripples.filter((r) => r.age < 2);
+    let kept = 0;
+    for (const r of field.ripples) if ((r.age += dt) < 2) field.ripples[kept++] = r;
+    field.ripples.length = kept;
 
     const steps = scanner.steps();
     const warm = motion.still ? 1 : 1 - Math.exp(-dt * 9);
+    const ticks = Math.max(1, Math.ceil(dt / TICK - 1e-6));
+    const tick = dt / ticks;
     const clampV = (v: number) => Math.max(-1, Math.min(1, v));
     for (let i = 0; i < N; i++) {
       const x = day[i * 3];
@@ -233,10 +245,10 @@ export function Pins({ trayRef, env }: { trayRef: React.RefObject<Object3D | nul
         }
         for (let k = 0; k < 2; k++) {
           const target = (k ? tz : tx) * stiff;
-          // Two half steps keep the spring stable on a slow frame.
-          for (let n = 0; n < 2; n++) {
-            velocity[i * 2 + k] += ((target - state[i * 4 + k]) * 95 - velocity[i * 2 + k] * 9.5) * (dt / 2);
-            state[i * 4 + k] += velocity[i * 2 + k] * (dt / 2);
+          // Short fixed steps keep the spring stable on a slow frame, and the same at 30 and 60 frames a second.
+          for (let n = 0; n < ticks; n++) {
+            velocity[i * 2 + k] += ((target - state[i * 4 + k]) * 95 - velocity[i * 2 + k] * 9.5) * tick;
+            state[i * 4 + k] += velocity[i * 2 + k] * tick;
           }
         }
       }
@@ -264,23 +276,29 @@ export function Pins({ trayRef, env }: { trayRef: React.RefObject<Object3D | nul
       const v = field.tip.set(x0 + day[i * 3] + bx * side, poses.floor + (Math.sin(a) / a) * ht, day[i * 3 + 1] + bz * side);
       const r = (heads[i] * focal(size.width, size.height) * size.height) / 2 / depth(i);
       v.project(cam);
-      return [((v.x + 1) / 2) * size.width, ((1 - v.y) / 2) * size.height, r] as const;
+      spot.x = ((v.x + 1) / 2) * size.width;
+      spot.y = ((1 - v.y) / 2) * size.height;
+      spot.r = r;
+      return spot;
     };
     if (!s.byButton) {
       let best = -1;
-      const reach = matchMedia('(pointer: coarse)').matches ? 24 : 13;
+      const reach = coarse?.matches ? 24 : 13;
       if (field.px >= 0) {
         let nearest = Infinity;
         for (let i = 0; i < s.flagged; i++) {
-          const [px, py, r] = place(i);
-          const d = Math.hypot(px - field.px, py - field.py);
-          if (d < r + reach && d < nearest) [best, nearest] = [i, d];
+          const p = place(i);
+          const d = Math.hypot(p.x - field.px, p.y - field.py);
+          if (d < p.r + reach && d < nearest) (best = i), (nearest = d);
         }
       }
       if (best !== s.inspected) scanner.set({ inspected: best });
     }
     const shown = scanner.get().inspected;
-    if (shown >= 0) field.onMove?.(...place(shown));
+    if (shown >= 0 && field.onMove) {
+      const p = place(shown);
+      field.onMove(p.x, p.y, p.r);
+    }
   });
 
   return <mesh ref={mesh} geometry={geo} material={material} frustumCulled={false} />;
