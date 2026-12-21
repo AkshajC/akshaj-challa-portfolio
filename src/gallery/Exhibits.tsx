@@ -1,6 +1,6 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
-import { Box3, Color, type Group, MathUtils, Matrix4, type Mesh, type MeshStandardMaterial, type Object3D, type PerspectiveCamera, type SpotLight, type Texture } from 'three';
+import { Box3, Color, type Group, type InstancedMesh, MathUtils, Matrix4, type Mesh, type MeshStandardMaterial, type Object3D, type PerspectiveCamera, type SpotLight, type Texture, Vector3 } from 'three';
 import { exhibits } from '../content/exhibits';
 import { Pins } from '../worlds/scanner/Pins';
 import { BEHIND, castGlass } from './glass';
@@ -18,6 +18,61 @@ const [TALLEST, MIDDLE] = [1.12, 0.9];
 /** Gold in its lit alcove, and paler against black, where it has only the lights to reflect and would look like copper. */
 const GOLD = [new Color(0.72, 0.33, 0.045), new Color(1, 0.72, 0.24)];
 export type Glass = ReturnType<typeof castGlass>;
+/** Ranger 2.0 drives out of its alcove rather than being lifted. Its omni wheels are 3.25 in across, built at 1/18 m to the inch. */
+const DRIVES = 2;
+const WHEEL = 1.625 / 18;
+
+/** Each drive wheel, ready to be turned about its own axle. */
+function wheels(robot: Object3D) {
+  robot.updateMatrixWorld(true);
+  const root = robot.matrixWorld.clone().invert();
+  const found: { mesh: InstancedMesh; base: Matrix4[]; x: number[]; roll: number[]; spin: Matrix4 }[] = [];
+  robot.getObjectByName('wheel')?.traverse((o) => {
+    const mesh = o as InstancedMesh;
+    if (!mesh.isInstancedMesh) return;
+    mesh.geometry.computeBoundingBox();
+    const box = mesh.geometry.boundingBox!;
+    const extent = box.getSize(new Vector3()).toArray();
+    // A wheel is thinnest along its axle.
+    const axle = extent.indexOf(Math.min(...extent));
+    const centre = box.getCenter(new Vector3());
+    const local = root.clone().multiply(mesh.matrixWorld);
+    const base: Matrix4[] = [];
+    const x: number[] = [];
+    const roll: number[] = [];
+    for (let i = 0; i < mesh.count; i++) {
+      const m = new Matrix4();
+      mesh.getMatrixAt(i, m);
+      base.push(m);
+      const placed = local.clone().multiply(m);
+      x.push(new Vector3().setFromMatrixPosition(placed).x);
+      // Wheels on the far side face the other way, so they turn the other way to roll forward.
+      roll.push(Math.sign(new Vector3().setFromMatrixColumn(placed, axle).x) || 1);
+    }
+    mesh.userData.axle = axle;
+    mesh.userData.centre = centre;
+    found.push({ mesh, base, x, roll, spin: new Matrix4() });
+  });
+  return found;
+}
+const AXES = [new Vector3(1, 0, 0), new Vector3(0, 1, 0), new Vector3(0, 0, 1)];
+const [shiftIn, shiftOut, turned] = [new Matrix4(), new Matrix4(), new Matrix4()];
+
+/** Rolls every wheel through its angle: forward by `distance`, and against each other as the robot turns by `turn`. */
+function roll(found: ReturnType<typeof wheels>, distance: number, turn: number) {
+  for (const { mesh, base, x, roll: sign } of found) {
+    const c = mesh.userData.centre as Vector3;
+    shiftIn.makeTranslation(c.x, c.y, c.z);
+    shiftOut.makeTranslation(-c.x, -c.y, -c.z);
+    for (let i = 0; i < base.length; i++) {
+      // Turning by `turn` moves a wheel x across from the middle back by x * turn.
+      const angle = ((distance - x[i] * turn) / WHEEL) * sign[i];
+      turned.makeRotationAxis(AXES[mesh.userData.axle as number], angle);
+      mesh.setMatrixAt(i, turned.premultiply(shiftIn).multiply(shiftOut).premultiply(base[i]));
+    }
+    mesh.instanceMatrix.needsUpdate = true;
+  }
+}
 
 /** Nothing real is perfectly even: faint smears and fine brush lines break up every reflection. */
 function wear(m: MeshStandardMaterial, local: Matrix4) {
@@ -55,7 +110,7 @@ function Exhibit({ index, source, block, stand, env, studio, onGlass }: { index:
   const { size, gl, scene, camera } = useThree();
   const pose = poses.poses[exhibits[index].slug as keyof typeof poses.poses];
 
-  const { object, holder, materials, glass, tall: stature } = useMemo(() => {
+  const { object, holder, materials, glass, tall: stature, drive } = useMemo(() => {
     const materials: MeshStandardMaterial[] = [];
     const dress = (from: Object3D) => {
       const object = from.clone(true);
@@ -76,8 +131,9 @@ function Exhibit({ index, source, block, stand, env, studio, onGlass }: { index:
     };
     const box = new Box3().setFromObject(source);
     if (block) box.union(new Box3().setFromObject(block));
-    return { object: dress(source), holder: stand && dress(stand), materials, glass: block && castGlass(block, env), tall: (box.max.y - box.min.y) * pose.scale };
-  }, [source, stand, block, env, pose]);
+    const object = dress(source);
+    return { object, holder: stand && dress(stand), materials, glass: block && castGlass(block, env), tall: (box.max.y - box.min.y) * pose.scale, drive: index === DRIVES ? wheels(object) : [] };
+  }, [source, stand, block, env, pose, index]);
   useEffect(() => {
     if (!glass) return;
     onGlass(glass);
@@ -96,22 +152,29 @@ function Exhibit({ index, source, block, stand, env, studio, onGlass }: { index:
       if (t < 0.02 && !get().open) spin.angle = spin.speed = 0;
     }
 
-    // Out through the opening first, then across to the middle.
-    const out = smoothstep(t, 0, 0.85);
+    // Out through the opening first, then across to the middle. The robot turns to face out first, then drives, without a hop.
+    const drives = drive.length > 0;
+    const out = drives ? smoothstep(t, 0.2, 0.95) : smoothstep(t, 0, 0.85);
     const over = smoothstep(t, 0.12, 1);
+    const facing = drives ? smoothstep(t, 0, 0.3) : over;
     const tall = isTall(size.width, size.height);
     const g = group.current;
     const isScanner = index === 0;
     const fit = isScanner ? 1 : Math.min(1, TALLEST / stature);
     const front = isScanner ? 6.5 : tall ? 7.4 : 10.5;
     g.position.set(
-      isScanner ? tileX(0) : lerp(tileX(index), motion.x, over),
-      lerp(pose.lift, isScanner ? 0.9 : MIDDLE - (stature * fit) / 2, over) + Math.sin(Math.PI * t) * 0.3 - (isScanner ? smoothstep(t, 0.45, 1) * 3.4 : 0),
+      isScanner ? tileX(0) : lerp(tileX(index) + pose.shift, motion.x, over),
+      lerp(pose.lift, isScanner ? 0.9 : MIDDLE - (stature * fit) / 2, over) + (drives ? 0 : Math.sin(Math.PI * t) * 0.3) - (isScanner ? smoothstep(t, 0.45, 1) * 3.4 : 0),
       lerp(-poses.depth, front, out),
     );
     g.scale.setScalar(lerp(1, fit, over));
     g.rotation.set(degToRad(lerp(pose.tilt, 12, over)), degToRad(pose.yaw * (1 - over)), 0, 'YXZ');
-    g.children[0].rotation.y = degToRad(pose.turn + pose.yaw * over - Math.sign(pose.turn + pose.yaw) * lit * 10 * (1 - t) + 34 * over) + spin.angle * over;
+    // On its page the robot settles three-quarters on, its brain side turned to the light, as in the team's own renders.
+    const settle = drives ? -40 * smoothstep(t, 0.8, 1) : 0;
+    const heading = degToRad(pose.turn + pose.yaw * over - Math.sign(pose.turn + pose.yaw) * lit * 10 * (1 - t) + (drives ? -pose.turn : 34) * facing + settle);
+    g.children[0].rotation.y = heading + spin.angle * over;
+    // Wheels turn with the ground covered, so the motion runs the same backwards. Dragging it round on its page does not.
+    if (drives) roll(drive, (g.position.z + poses.depth) / (pose.scale * g.scale.x), heading - degToRad(pose.turn));
     g.visible = mine || motion.t < 0.97;
     if (holder) holder.visible = motion.t < 0.97;
 
