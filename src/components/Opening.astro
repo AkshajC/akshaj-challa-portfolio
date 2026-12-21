@@ -1,0 +1,118 @@
+---
+import { site } from '../content/site';
+import { rows } from '../data/trades.json';
+import Headline from './Headline.astro';
+const flagged = 20;
+const total = rows.length.toLocaleString('en-US');
+---
+<section class="opening" data-opening data-flagged={flagged}>
+  <div class="copy px-5 pt-6 sm:px-10 sm:pt-9">
+    <Headline />
+    <p class="mt-5 max-w-[35ch] text-lg leading-snug font-medium text-pretty sm:mt-7 sm:text-xl sm:leading-snug">
+      I'm <strong class="font-extrabold">{site.name}</strong>, {site.intro}
+    </p>
+    <div class="mt-6 flex gap-3">
+      <a class="button button-primary" data-magnetic href={site.links.resume}>View resume</a>
+      <a class="button button-secondary" data-magnetic href={site.links.github}>See GitHub</a>
+    </div>
+  </div>
+
+  <figure class="field">
+    <canvas
+      role="img"
+      aria-label={`A field of ${total} simulated options trades drawn as upright blades across one trading day. ${flagged} unusual trades stand far above the rest, marked in red.`}
+    ></canvas>
+    <figcaption class="caption px-5 pb-4 pt-3 text-sm text-muted sm:px-10">
+      <span class="max-w-[80ch]">
+        {total} simulated options trades. Taller means larger. An isolation forest flagged the {flagged} in red.
+      </span>
+      <span class="controls flex gap-5" data-controls>
+        <button type="button" class="text-button" data-next>Next red trade</button>
+        <button type="button" class="text-button" data-pause>Pause motion</button>
+      </span>
+    </figcaption>
+  </figure>
+
+  <div class="card" data-card data-open="false" aria-hidden="true">
+    <p class="font-bold"></p>
+    <p class="mt-1 leading-snug"></p>
+    <p class="mt-2 text-muted"></p>
+  </div>
+  <p class="sr-only" data-live role="status"></p>
+</section>
+
+<style>
+  .opening { position: relative; display: flex; flex-direction: column; min-height: calc(100svh - 3.5rem); overflow: clip; }
+  .copy { position: relative; z-index: 1; }
+  .field { flex: 1; display: flex; flex-direction: column; min-height: 22rem; }
+  canvas { --field-shift: -0.2; flex: 1; width: 100%; height: 0; min-height: 0; display: block; }
+  .field :global(img) { flex: 1; width: 100%; height: 0; min-height: 0; object-fit: cover; }
+  .caption { position: relative; z-index: 1; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.25rem 1.5rem; }
+
+  @media (min-width: 900px) {
+    .opening { min-height: max(calc(100svh - 4rem), 40rem); }
+    .field { position: absolute; inset: 0; }
+    canvas { --field-shift: -0.36; }
+    /* The field sits behind the copy, so let the pointer through to it. */
+    .copy { pointer-events: none; }
+    .copy :is(a, p) { pointer-events: auto; }
+  }
+
+  .card {
+    position: absolute;
+    top: 0;
+    left: 0;
+    z-index: 2;
+    width: 17rem;
+    max-width: calc(100vw - 1.5rem);
+    padding: 0.8rem 1rem;
+    font-size: 0.875rem;
+    border-radius: 6px;
+    background: white;
+    border: 1.5px solid var(--color-ink);
+    pointer-events: none;
+    opacity: 0;
+    scale: 0.97;
+    transition: opacity 125ms var(--ease-out), scale 125ms var(--ease-out);
+  }
+  .card[data-open='true'] { opacity: 1; scale: 1; }
+  .card[data-instant] { transition-duration: 0ms; }
+
+  .controls { visibility: hidden; }
+  .controls[data-ready] { visibility: visible; }
+  .text-button {
+    min-height: 2.75rem;
+    margin-block: -0.75rem;
+    font-weight: 600;
+    color: var(--color-ink);
+    text-decoration: underline;
+    text-underline-offset: 0.3em;
+    text-decoration-thickness: 1.5px;
+    cursor: pointer;
+    transition: color 150ms ease;
+  }
+  @media (hover: hover) { .text-button:hover { color: var(--color-flag); } }
+</style>
+
+<script>
+  import { magnetic } from './magnetic';
+  const root = document.querySelector<HTMLElement>('[data-opening]')!;
+  magnetic(document.querySelectorAll<HTMLElement>('[data-magnetic]'));
+
+  // The words and buttons paint first. The field is fetched only after that.
+  requestAnimationFrame(() =>
+    setTimeout(async () => {
+      try {
+        const { mount } = await import('./field/mount');
+        mount(root);
+      } catch (error) {
+        console.warn('Showing a still picture instead of the live field.', error);
+        root.dataset.fallback = '';
+        const still = new Image();
+        still.alt = root.querySelector('canvas')!.getAttribute('aria-label')!;
+        still.src = matchMedia('(min-width: 900px)').matches ? '/field-wide.jpg' : '/field-narrow.jpg';
+        root.querySelector('canvas')!.replaceWith(still);
+      }
+    }),
+  );
+</script>

@@ -1,0 +1,74 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/archivo/standard.css';
+
+/* Arial scaled to the headline's width, so lines do not reflow when Archivo arrives. */
+@font-face {
+  font-family: 'Headline Fallback';
+  src: local('Arial Bold'), local('Arial-BoldMT');
+  font-weight: 100 900;
+  size-adjust: 123.8%;
+}
+
+@theme {
+  --font-sans: 'Archivo Variable', Arial, sans-serif;
+  --color-paper: #f1f5f6;
+  --color-ink: #10181c;
+  --color-muted: #48565d;
+  --color-flag: #d62c10;
+  --color-flag-deep: #b3220a;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@layer base {
+  html { background: var(--color-paper); color: var(--color-ink); scroll-behavior: smooth; }
+  body { font-family: var(--font-sans); -webkit-font-smoothing: antialiased; }
+  ::selection { background: var(--color-flag); color: white; }
+  :focus-visible { outline: 3px solid var(--color-ink); outline-offset: 3px; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    *, ::before, ::after { transition-duration: 0s !important; animation-duration: 0s !important; }
+  }
+}
+
+@utility button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3.25rem;
+  padding-inline: clamp(1rem, 5vw, 1.5rem);
+  white-space: nowrap;
+  border: 2px solid var(--color-ink);
+  border-radius: 4px;
+  font-weight: 650;
+  transition: background-color 150ms ease, color 150ms ease, border-color 150ms ease,
+    scale 140ms var(--ease-out);
+  &:active { scale: 0.97; }
+}
+
+@utility button-primary {
+  background: var(--color-flag);
+  border-color: var(--color-flag);
+  color: white;
+  @media (hover: hover) {
+    &:hover { background: var(--color-flag-deep); border-color: var(--color-flag-deep); }
+  }
+}
+
+@utility button-secondary {
+  background: var(--color-paper);
+  @media (hover: hover) {
+    &:hover { background: var(--color-ink); color: var(--color-paper); }
+  }
+}
+
+@utility nav-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  text-decoration: underline transparent 2px;
+  text-underline-offset: 0.35em;
+  transition: text-decoration-color 150ms ease;
+  @media (hover: hover) {
+    &:hover { text-decoration-color: currentColor; }
+  }
+}

@@ -1,0 +1,18 @@
+---
+import '../styles/global.css';
+import font from '@fontsource-variable/archivo/files/archivo-latin-standard-normal.woff2?url';
+import { site } from '../content/site';
+---
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f1f5f6" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>{site.title}</title>
+    <meta name="description" content={site.description} />
+    <link rel="preload" href={font} as="font" type="font/woff2" crossorigin />
+  </head>
+  <body><slot /></body>
+</html>
