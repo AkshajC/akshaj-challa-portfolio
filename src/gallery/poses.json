@@ -15,7 +15,8 @@
    "tilt": 52,
    "turn": 0,
    "scale": 0.88,
-   "shift": 0
+   "shift": 0,
+   "into": 0
   },
   "haggler": {
    "lift": 0,
@@ -23,15 +24,17 @@
    "tilt": 0,
    "turn": -13,
    "scale": 0.95,
-   "shift": 0
+   "shift": 0,
+   "into": 0
   },
   "vex": {
    "lift": 0,
    "yaw": 0,
    "tilt": 0,
    "turn": -22,
-   "scale": 0.85,
-   "shift": 0.26
+   "scale": 1.275,
+   "shift": 0,
+   "into": 0.24
   },
   "formula-slug": {
    "lift": 0.56,
@@ -39,7 +42,8 @@
    "tilt": 33,
    "turn": 0,
    "scale": 1.12,
-   "shift": 0
+   "shift": 0,
+   "into": 0
   },
   "ai-research": {
    "lift": 0,
@@ -47,7 +51,8 @@
    "tilt": 0,
    "turn": 20,
    "scale": 1,
-   "shift": 0
+   "shift": 0,
+   "into": 0
   },
   "usaco": {
    "lift": 0,
@@ -55,7 +60,8 @@
    "tilt": 0,
    "turn": -34,
    "scale": 1.02,
-   "shift": 0
+   "shift": 0,
+   "into": 0
   }
  }
 }

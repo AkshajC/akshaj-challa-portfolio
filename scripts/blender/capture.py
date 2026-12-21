@@ -225,5 +225,5 @@ for name, part in (("stone", [o for o in out if o.name[-1].isdigit()]), ("object
 if not LITE:
     (HERE.parent.parent / "src/gallery/poses.json").write_text(json.dumps({
         "tile": TILE, "floor": GROUND, "height": H, "depth": DEPTH, "lamp": LAMP[1], "tray": [TRAY, TRAY_Z],
-        "poses": {k: dict(zip(("lift", "yaw", "tilt", "turn", "scale"), v[1:6])) | {"shift": SHIFT.get(k, 0)} for k, v in SHOW.items()}}, indent=1))
+        "poses": {k: dict(zip(("lift", "yaw", "tilt", "turn", "scale"), v[1:6])) | {"shift": SHIFT.get(k, 0), "into": INTO.get(k, 0)} for k, v in SHOW.items()}}, indent=1))
 say("saved", sizes, "KB")

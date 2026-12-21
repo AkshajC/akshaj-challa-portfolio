@@ -169,7 +169,7 @@ function Exhibit({ index, source, block, stand, env, studio, onGlass }: { index:
     g.position.set(
       isScanner ? tileX(0) : lerp(tileX(index) + pose.shift, motion.x, over),
       lerp(pose.lift, isScanner ? 0.9 : MIDDLE - (stature * fit) / 2, over) + (drives ? 0 : Math.sin(Math.PI * t) * 0.3) - (isScanner ? smoothstep(t, 0.45, 1) * 3.4 : 0),
-      lerp(-poses.depth, front, out),
+      lerp(-(poses.depth + pose.into), front, out),
     );
     g.scale.setScalar(lerp(1, fit, over));
     g.rotation.set(degToRad(lerp(pose.tilt, 12, over)), degToRad(pose.yaw * (1 - over)), 0, 'YXZ');
@@ -178,7 +178,7 @@ function Exhibit({ index, source, block, stand, env, studio, onGlass }: { index:
     const heading = degToRad(pose.turn + pose.yaw * over - Math.sign(pose.turn + pose.yaw) * lit * 10 * (1 - t) + (drives ? -pose.turn : 34) * facing + settle);
     g.children[0].rotation.y = heading + spin.angle * over;
     // Wheels turn with the ground covered, so the motion runs the same backwards. Dragging it round on its page does not.
-    if (drives) roll(drive, (g.position.z + poses.depth) / (pose.scale * g.scale.x), heading - degToRad(pose.turn));
+    if (drives) roll(drive, (g.position.z + poses.depth + pose.into) / (pose.scale * g.scale.x), heading - degToRad(pose.turn));
     g.visible = mine || motion.t < 0.97;
     if (holder) holder.visible = motion.t < 0.97;
 
