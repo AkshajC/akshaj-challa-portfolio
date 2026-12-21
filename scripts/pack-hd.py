@@ -80,8 +80,15 @@ for name in ("stone", "objects", "stone-lite", "objects-lite"):
     subprocess.run(["npx", "-y", "@gltf-transform/cli@4", "optimize", HD / f"{name}.glb", packed, "--compress", "meshopt", "--join", "false", "--flatten", "false",
                     "--simplify", "false", "--palette", "false", "--instance", "false", "--prune-attributes", "false", "--prune-solid-textures", "false"], check=True, capture_output=True)
     (TO / f"{name}.bin").write_bytes(gzip.compress(packed.read_bytes(), 9))
+# Ranger 2.0 is a model of its own: parts used more than once are drawn as instances, and its textures are WebP.
+for name in ("ranger", "ranger-lite"):
+    packed = HD / f"packed-{name}.glb"
+    subprocess.run(["npx", "-y", "@gltf-transform/cli@4", "optimize", HD / f"{name}.glb", packed, "--compress", "meshopt", "--join", "false", "--flatten", "false",
+                    "--simplify", "false", "--palette", "false", "--instance", "true", "--instance-min", "2", "--texture-compress", "webp",
+                    "--prune-attributes", "false"], check=True, capture_output=True)
+    (TO / f"{name}.bin").write_bytes(gzip.compress(packed.read_bytes(), 9))
 (HERE.parent / "src/gallery/gain.json").write_text(json.dumps({k: round(v, 5) for k, v in gain.items()}) + "\n")
 size = lambda *n: sum((TO / k).stat().st_size for k in n)
 kb = lambda n: f"{n / 1024:.0f} KB"
-print(gain, "| desktop", kb(total["wide"] + size("around.webp", "stone.bin", "objects.bin")), "pictures", kb(total["wide"]), "stone", kb(size("stone.bin")), "objects", kb(size("objects.bin")),
-      "| phone", kb(total["small"] + size("around.webp", "stone-lite.bin", "objects-lite.bin")), "pictures", kb(total["small"]), "stone", kb(size("stone-lite.bin")), "objects", kb(size("objects-lite.bin")))
+print(gain, "| desktop", kb(total["wide"] + size("around.webp", "stone.bin", "objects.bin", "ranger.bin")), "pictures", kb(total["wide"]), "stone", kb(size("stone.bin")), "objects", kb(size("objects.bin")), "ranger", kb(size("ranger.bin")),
+      "| phone", kb(total["small"] + size("around.webp", "stone-lite.bin", "objects-lite.bin", "ranger-lite.bin")), "pictures", kb(total["small"]), "stone", kb(size("stone-lite.bin")), "objects", kb(size("objects-lite.bin")), "ranger", kb(size("ranger-lite.bin")))
