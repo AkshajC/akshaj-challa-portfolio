@@ -1,0 +1,55 @@
+{
+ "tile": 2.1,
+ "floor": -0.42,
+ "height": 3.05,
+ "depth": 0.62,
+ "lamp": 0.98,
+ "tray": [
+  1.06,
+  0.21
+ ],
+ "poses": {
+  "scanner": {
+   "lift": 0.62,
+   "yaw": -22,
+   "tilt": 52,
+   "turn": 0,
+   "scale": 0.88
+  },
+  "haggler": {
+   "lift": 0,
+   "yaw": 0,
+   "tilt": 0,
+   "turn": -13,
+   "scale": 0.95
+  },
+  "vex": {
+   "lift": 0,
+   "yaw": 0,
+   "tilt": 0,
+   "turn": -36,
+   "scale": 1.1
+  },
+  "formula-slug": {
+   "lift": 0.56,
+   "yaw": -34,
+   "tilt": 33,
+   "turn": 0,
+   "scale": 1.12
+  },
+  "ai-research": {
+   "lift": 0,
+   "yaw": 0,
+   "tilt": 0,
+   "turn": 20,
+   "scale": 1
+  },
+  "usaco": {
+   "lift": 0,
+   "yaw": 0,
+   "tilt": 0,
+   "turn": -34,
+   "scale": 1.02
+  }
+ }
+}

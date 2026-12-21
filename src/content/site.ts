@@ -1,19 +1,14 @@
-// All page copy lives here so facts are easy to check and change.
 export const site = {
   name: 'Akshaj Challa',
   title: 'Akshaj Challa, software and AI',
   description:
-    'Computer science student at UC Santa Cruz. Built an options flow scanner on a live platform and an AI agent that negotiates marketplace deals.',
-  intro:
-    "a computer science student at UC Santa Cruz. I led the team behind an options scanner with about 900 subscribers, and built an AI agent that haggles for you.",
+    'Computer science student at UC Santa Cruz. Six projects: an options flow scanner, an AI negotiating agent, robotics, race car software, AI research and USACO Gold.',
+  line: 'I study computer science at UC Santa Cruz, and build trading tools, AI agents and robots.',
+  education: 'B.S. Computer Science, UC Santa Cruz. 4.0 GPA. Graduating Summer 2028.',
+  email: 'akshajchalla207@gmail.com',
   links: {
     github: 'https://github.com/AkshajC',
     linkedin: 'https://www.linkedin.com/in/akshaj-challa-5a0b30265',
     resume: '/resume.pdf',
   },
-  nav: [
-    { label: 'Work', href: '#work' },
-    { label: 'About', href: '#about' },
-    { label: 'Contact', href: '#contact' },
-  ],
 };

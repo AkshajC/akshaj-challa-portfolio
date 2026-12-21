@@ -1,0 +1,32 @@
+---
+import { exhibits } from '../content/exhibits';
+import { site } from '../content/site';
+import Base from '../layouts/Base.astro';
+---
+<Base title={`Work as a list, ${site.name}`}>
+  <main class="list">
+    <a class="back" href="/">Back to the gallery</a>
+    <h1>{site.name}</h1>
+    <p class="summary">{site.line}</p>
+    <p>{site.education}</p>
+    <p class="contact">
+      <a class="link" href={`mailto:${site.email}`}>{site.email}</a>
+      <a class="link" href={site.links.resume}>Resume</a>
+      <a class="link" href={site.links.github}>GitHub</a>
+      <a class="link" href={site.links.linkedin}>LinkedIn</a>
+    </p>
+    {exhibits.map((e) => (
+      <section aria-labelledby={e.slug}>
+        <div>
+          <h2 id={e.slug}>{e.name}</h2>
+          <p class="role">{e.role}<br />{e.dates}</p>
+        </div>
+        <div>
+          <p class="summary">{e.summary}</p>
+          {e.points.length > 0 && <ul>{e.points.map((p) => <li>{p}</li>)}</ul>}
+          {e.links.map((l) => <p><a class="link" href={l.href}>{l.label}</a></p>)}
+        </div>
+      </section>
+    ))}
+  </main>
+</Base>

@@ -1,0 +1,10 @@
+---
+import { exhibits } from '../content/exhibits';
+import { site } from '../content/site';
+import App from '../gallery/App';
+import Base from '../layouts/Base.astro';
+
+export const getStaticPaths = () => exhibits.map((e) => ({ params: { world: e.slug }, props: { exhibit: e } }));
+const { exhibit } = Astro.props;
+---
+<Base title={`${exhibit.name}, ${site.name}`} description={exhibit.summary}><App client:load initial={exhibit.slug} /></Base>
