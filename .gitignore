@@ -9,5 +9,11 @@ dist/
 scripts/blender/.textures/
 scripts/blender/.out/
 __pycache__/
-# Reference screenshots of the robot, not site files
+# Reference screenshots, not site files
 assets/ranger2-ref/
+assets/formula-slug-ref/
+
+# Blender backups and caches
+*.blend[0-9]*
+*.blend@
+blendcache_*/
