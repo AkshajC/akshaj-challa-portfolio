@@ -106,96 +106,8 @@ def splitflap():
     return join(parts, "haggler")
 
 
-# ---------------------------------------------------------------- VEX
-HOLE = 1.0 / 18 / 1.02   # half-inch grid on an 18-inch robot
-
-
-def plate(cols, rows, mat, to):
-    """Perforated sheet. `to` maps (u, v) in metres to a point in space."""
-    v, f = [], []
-    p, a = HOLE, HOLE * 0.3
-    for i in range(cols):
-        for j in range(rows):
-            cx, cy = (i + 0.5) * p, (j + 0.5) * p
-            o = [(-p / 2, -p / 2), (p / 2, -p / 2), (p / 2, p / 2), (-p / 2, p / 2)]
-            n = [(-a / 2, -a / 2), (a / 2, -a / 2), (a / 2, a / 2), (-a / 2, a / 2)]
-            b = len(v)
-            v += [to(cx + x, cy + y) for x, y in o + n]
-            f += [(b + k, b + (k + 1) % 4, b + 4 + (k + 1) % 4, b + 4 + k) for k in range(4)]
-    m = mesh("plate", v, f, mat)
-    s = m.modifiers.new("t", "SOLIDIFY")
-    s.thickness = 0.0045
-    return m
-
-
-def channel(length, width, at, axis, mat, flip=1):
-    """C-channel along `axis`: a perforated web and two flanges."""
-    x, y, z = at
-    L, W = length * HOLE, width * HOLE
-    basis = {"y": lambda u, v, w: (x + w * flip, y + u - L / 2, z + v - W / 2),
-             "x": lambda u, v, w: (x + u - L / 2, y + w * flip, z + v - W / 2),
-             "z": lambda u, v, w: (x + v - W / 2, y + w * flip, z + u)}[axis]
-    return [plate(length, width, mat, lambda u, v: basis(u, v, 0)),
-            plate(length, 1, mat, lambda u, v: basis(u, 0, v)),
-            plate(length, 1, mat, lambda u, v: basis(u, W, v))]
-
-
-def omni(x, y, z, rubber, hub):
-    parts = [cyl("hub", 0.078, 0.05, (x, y, z), hub, "x", 40, 0.004), cyl("cap", 0.03, 0.066, (x, y, z), STEEL(), "x", 24, 0.003)]
-    for row in (-1, 1):
-        for k in range(10):
-            a = 2 * math.pi * (k + (0.25 if row > 0 else -0.25)) / 10
-            r = cyl("roller", 0.017, 0.046, (0, 0, 0), rubber, "z", 10)
-            r.location = (x + row * 0.014, y + 0.082 * math.cos(a), z + 0.082 * math.sin(a))
-            r.rotation_euler = (a, 0, 0)
-            parts.append(r)
-    return parts
-
-
-def robot():
-    alu = material("alu", (0.66, 0.67, 0.69), 0.36, 1.0)
-    rubber = material("rubber", (0.018, 0.018, 0.02), 0.75)
-    green = material("green", (0.035, 0.2, 0.085), 0.5)
-    gear = material("gear", (0.05, 0.052, 0.058), 0.5)
-    poly = material("poly", (0.5, 0.53, 0.55), 0.25, 0.0)
-    parts, wz = [], 0.1
-    for s in (-1, 1):
-        parts += channel(18, 2, (s * 0.43, 0, wz), "y", alu, -s)
-        parts += channel(18, 2, (s * 0.31, 0, wz), "y", alu, s)
-        for y in (-0.38, 0, 0.38):
-            parts += omni(s * 0.37, y, wz, rubber, green)
-        parts += channel(13, 2, (s * 0.27, 0.2, wz + 0.04), "z", alu, 1)
-        # lift arm with its big gear
-        arm = channel(13, 1, (s * 0.21, -0.1, 0.71), "y", alu, s)
-        for o in arm:
-            o.matrix_world = Matrix.Translation((0, 0.2, 0.72)) @ Matrix.Rotation(math.radians(-17), 4, "X") @ Matrix.Translation((0, -0.2, -0.72)) @ o.matrix_world
-        parts += arm
-        parts += [cyl("gear", 0.12, 0.02, (s * 0.245, 0.2, 0.72), gear, "x", 48), cyl("boss", 0.035, 0.05, (s * 0.245, 0.2, 0.72), STEEL(), "x", 24, 0.003)]
-        for k in range(60):
-            a = 2 * math.pi * k / 60
-            parts.append(box("tooth", (0.02, 0.0075, 0.012), (s * 0.245, 0.2 + 0.124 * math.cos(a), 0.72 + 0.124 * math.sin(a)), gear, rot=(a - math.pi / 2, 0, 0)))
-        parts.append(cyl("motor", 0.034, 0.1, (s * 0.2, 0.2, 0.42), gear, "x", 6, 0.006))
-        # intake side plates
-        parts.append(box("side", (0.012, 0.3, 0.13), (s * 0.255, -0.42, 0.24), poly, 0.004, (math.radians(-14), 0, 0)))
-    parts += channel(11, 2, (0, 0.42, wz), "x", alu, -1) + channel(11, 2, (0, -0.12, wz), "x", alu, 1)
-    parts += channel(11, 2, (0, 0.2, 0.5), "x", alu, 1)
-    for y, z in ((-0.53, 0.21), (-0.4, 0.27), (-0.27, 0.31)):
-        parts.append(cyl("axle", 0.008, 0.54, (0, y, z), STEEL(), "x", 12))
-        for k in range(5):
-            parts.append(cyl("flex", 0.052, 0.05, (-0.19 + k * 0.095, y, z), green if k % 2 == 0 else rubber, "x", 28, 0.006))
-    # claw at the end of the arm
-    y, z = -0.47, 0.93
-    parts += [box("wrist", (0.44, 0.05, 0.05), (0, y + 0.03, z - 0.02), gear, 0.006)]
-    for s in (-1, 1):
-        parts += [box("finger", (0.018, 0.2, 0.1), (s * 0.12, y - 0.09, z - 0.03), alu, 0.004, (0, 0, s * 0.16)),
-                  box("pad", (0.012, 0.12, 0.08), (s * 0.098, y - 0.13, z - 0.03), rubber, 0.003, (0, 0, s * 0.16))]
-    parts += [box("brain", (0.26, 0.05, 0.17), (0.03, 0.36, 0.3), material("brain", (0.12, 0.125, 0.135), 0.45), 0.012),
-              box("screen", (0.17, 0.004, 0.1), (0.05, 0.334, 0.305), material("screen", (0.01, 0.012, 0.015), 0.12), 0.002),
-              box("battery", (0.3, 0.13, 0.085), (0, 0.2, 0.17), rubber, 0.012)]
-    for k, s in enumerate((-1, 1, -1, 1)):
-        x0 = 0.03 + (k - 1.5) * 0.05
-        parts.append(tube("wire", [(x0, 0.37, 0.22), (x0 + s * 0.05, 0.34, 0.17), (s * 0.17, 0.27, 0.2 + 0.04 * k), (s * 0.2, 0.22, 0.4)], 0.006, rubber))
-    return join(parts, "robot")
+# ---------------------------------------------------------------- VEX: Ranger 2.0 is built in ranger.py
+import ranger
 
 
 # ---------------------------------------------------------------- Formula Slug
@@ -366,28 +278,42 @@ def stand(at, size):
 SHOW = {
     "scanner": (scanner, 0.62, -22, 52, 0, 0.88, (0.7, 0.8, 1.0), 0.8, (0.9, 0.9)),
     "haggler": (splitflap, 0, 0, 0, -13, 0.95, (1.0, 0.36, 0.12), 1.0, None),
-    "vex": (robot, 0, 0, 0, -36, 1.1, (0.14, 0.8, 0.26), 0.9, None),
+    "vex": (ranger.site, 0, 0, 0, -22, 0.85, (0.55, 0.8, 0.16), 0.9, None),
     "formula-slug": (car, 0.56, -34, 33, 0, 1.12, (0.05, 0.2, 1.0), 1.7, (0.2, 0.8)),
     "ai-research": (cast_glass, 0, 0, 0, 20, 1, (0.12, 0.72, 0.85), 1.0, None),
     "usaco": (maze, 0, 0, 0, -34, 1.02, (1.0, 0.6, 0.14), 1.0, None),
 }
 DEPTH = 0.62        # how far into the niche an object stands
+SHIFT = {"vex": 0.26}   # sideways, in metres, to leave room for what stands beside it
 
 
-def pose(slug, cx=0.0):
+def pose(slug, cx=0.0, own=True):
+    """Where an exhibit stands. `own` = False is for what stands beside it: the alcove's spot and scale, without the object's own shift and turn."""
     _, lift, yaw, tilt, turn, scale, *_ = SHOW[slug]
     z = lambda a: Matrix.Rotation(math.radians(a), 4, "Z")
-    return Matrix.Translation((cx, DEPTH, lift)) @ z(yaw) @ Matrix.Rotation(math.radians(tilt), 4, "X") @ z(turn) @ Matrix.Scale(scale, 4)
+    if not own:
+        return Matrix.Translation((cx, DEPTH, 0)) @ Matrix.Scale(scale, 4)
+    return Matrix.Translation((cx + SHIFT.get(slug, 0), DEPTH, lift)) @ z(yaw) @ Matrix.Rotation(math.radians(tilt), 4, "X") @ z(turn) @ Matrix.Scale(scale, 4)
 
 
 def exhibit(slug, cx=0.0):
     """Builds one, in place. Returns {name: object}; `glass` is the part that needs real refraction."""
     made = SHOW[slug][0]()
-    made = {slug: made[0], f"{slug}-glass": made[1]} if isinstance(made, tuple) else {slug: made}
-    for o in made.values():
-        o.matrix_world = pose(slug, cx)
+    if isinstance(made, dict):      # an object with things standing beside it: {"": object, "stand": what stays in the alcove}
+        made = {f"{slug}-{k}" if k else slug: o for k, o in made.items()}
+    else:
+        made = {slug: made[0], f"{slug}-glass": made[1]} if isinstance(made, tuple) else {slug: made}
+    for k, o in made.items():
+        o.matrix_world = pose(slug, cx, own=not k.endswith("-stand"))
     if SHOW[slug][-1]:
         made[f"{slug}-stand"] = stand(pose(slug, cx), SHOW[slug][-1])
     for k, o in made.items():
-        o.name = o.data.name = k
+        o.name = k
+        if o.data:
+            o.data.name = k
     return made
+
+
+def meshes(made):
+    """Every mesh in what exhibit() made, including the parts under an empty."""
+    return [c for o in made.values() for c in (o, *o.children_recursive) if c.type == "MESH"]

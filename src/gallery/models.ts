@@ -35,9 +35,19 @@ async function load(): Promise<Assets> {
     const [a, b, c, d] = await Promise.all([`${i}-wall-room`, `${i}-wall-lamp`, `${i}-in-room`, `${i}-in-lamp`].map(picture));
     return { wall: [a, b], inside: [c, d] } as Assets['stone'][number];
   };
-  const [stoneModel, objects, around, ...stone] = await Promise.all([model('stone'), model('objects'), new TextureLoader().loadAsync('/hd/around.webp'), ...[0, 1, 2, 3, 4, 5].map(alcove)]);
+  const [stoneModel, objects, ranger, around, ...stone] = await Promise.all([
+    model('stone'),
+    model('objects'),
+    model('ranger'),
+    new TextureLoader().loadAsync('/hd/around.webp'),
+    ...[0, 1, 2, 3, 4, 5].map(alcove),
+  ]);
+  // Packing lifts the repeated parts of the robot (wheels, motors, gears) out to the top as instances. The robot's root
+  // sits at the origin, so they go back under it unchanged.
+  const robot = ranger.getObjectByName('vex');
+  if (robot) for (const o of [...ranger.children]) if (o !== robot) robot.add(o);
   const nodes: Record<string, Object3D> = {};
-  for (const s of [stoneModel, objects]) s.traverse((o) => void (nodes[o.name] ??= o));
+  for (const s of [stoneModel, objects, ranger]) s.traverse((o) => void (nodes[o.name] ??= o));
   return { nodes, stone, around };
 }
 export const assets = load();

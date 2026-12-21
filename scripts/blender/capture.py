@@ -99,7 +99,7 @@ if not SHAPES:
     mats = {"back": basalt("back", rock, 0.1), "side": basalt("side", rock, 0.085, (0.3, 0.5), 0.2), "shelf": basalt("shelf", rock, 0.07, (0.18, 0.3), 0.06)}
     face = cliff(rock, basalt("cliff", rock, 0.055), cx - TILE / 2 - 0.9, cx + TILE / 2 + 0.9, near(i), 0.004)
     stones = {"front": face, **lining(rock, mats, cx, 0.004, k=i)}
-    objects = list(exhibit(slug, cx).values())
+    objects = meshes(exhibit(slug, cx))
     if slug == "scanner":       # on the site these are live, so they are only here for their shadows
         objects.append(pins())
         objects[-1].matrix_world = pose(slug, cx)
@@ -199,6 +199,8 @@ for i, cx in enumerate(CENTRES):
 say("stone", sum(len(o.data.polygons) for o in out))
 for slug in SLUGS:
     for name, o in exhibit(slug).items():
+        if o.type != "MESH":      # Ranger, a whole robot of parts: ranger_web.py exports it on its own
+            continue
         if name.endswith("-stand"):
             o.data.transform(o.matrix_world)
             contact(o)
@@ -223,5 +225,5 @@ for name, part in (("stone", [o for o in out if o.name[-1].isdigit()]), ("object
 if not LITE:
     (HERE.parent.parent / "src/gallery/poses.json").write_text(json.dumps({
         "tile": TILE, "floor": GROUND, "height": H, "depth": DEPTH, "lamp": LAMP[1], "tray": [TRAY, TRAY_Z],
-        "poses": {k: dict(zip(("lift", "yaw", "tilt", "turn", "scale"), v[1:6])) for k, v in SHOW.items()}}, indent=1))
+        "poses": {k: dict(zip(("lift", "yaw", "tilt", "turn", "scale"), v[1:6])) | {"shift": SHIFT.get(k, 0)} for k, v in SHOW.items()}}, indent=1))
 say("saved", sizes, "KB")

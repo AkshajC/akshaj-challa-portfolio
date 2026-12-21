@@ -15,7 +15,7 @@ face = cliff(rock, stone, lo, hi, dict(enumerate(CENTRES)), step)
 for i in only:
     slug, cx = list(SHOW)[i], CENTRES[i]
     stones = {"front": face, **lining(rock, mats, cx, step, k=i)}
-    objects = list(exhibit(slug, cx).values())
+    objects = meshes(exhibit(slug, cx))
     if slug == "scanner":
         objects.append(pins())
         objects[-1].matrix_world = pose(slug, cx)
