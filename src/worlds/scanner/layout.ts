@@ -6,7 +6,9 @@ export const N = rows.length;
 export const planted = trades.planted;
 export const cuts = trades.cuts;
 /** Columns of a row. */
-export const [TIME, PREMIUM, VOL_OI, DAYS, MONEYNESS, PLANTED, DEPTH] = [0, 1, 2, 3, 4, 5, 6];
+export const [TIME, PREMIUM, VOL_OI, DAYS, MONEYNESS, PLANTED, DEPTH, GROUP] = [0, 1, 2, 3, 4, 5, 6, 7];
+/** The planted unusual trades: the simulated day's answer key. */
+export const PLANTED_TOTAL = rows.filter((r) => r[PLANTED]).length;
 /** The forest's three features, in the order its cuts name them: premium, volume over open interest, moneyness. */
 export const FEATURES = [PREMIUM, VOL_OI, MONEYNESS];
 /** How many trades the scanner flags at first. Rows are ranked most unusual first, so these are rows 0 to 19. */
@@ -43,6 +45,23 @@ export const CHAIN = { x: [-2.9, 2.9], z: [-1.55, 1.75] };
 const [mLo, mHi] = [-0.16, 0.33];
 export const strikeX = (moneyness: number) => CHAIN.x[0] + ((moneyness - mLo) / (mHi - mLo)) * (CHAIN.x[1] - CHAIN.x[0]);
 export const expiryZ = (days: number) => CHAIN.z[1] - Math.sqrt(Math.min(days, 180) / 180) * (CHAIN.z[1] - CHAIN.z[0]);
+
+/** The four k-means groups: how many trades each holds, and where it sits in the chain on average. */
+export const GROUPS = [0, 1, 2, 3].map((g) => {
+  let [n, x, z] = [0, 0, 0];
+  for (const r of rows) if (r[GROUP] === g) [n, x, z] = [n + 1, x + strikeX(r[MONEYNESS]), z + expiryZ(r[DAYS])];
+  return { n, x: x / n, z: z / n };
+});
+
+/**
+ * Where the alert goes: a card above the first red trade, threads out to a wall of about 900 subscriber lights to its right,
+ * and the results in trays on the floor in front of the wall.
+ */
+export const ALERT = {
+  card: [2.55, 3.05, 1.0],
+  wall: { x: [3.75, 6.65], y: [0.4, 3.3], z: -1.45, n: 30 },
+  matrix: { at: [4.55, 1.95], cell: 1.0, gap: 0.14 },
+};
 /** In the chain, pins stand at this share of their full height, so the surface reads through them. */
 export const STUD = 0.32;
 
