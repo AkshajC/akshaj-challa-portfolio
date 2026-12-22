@@ -45,7 +45,7 @@ export const exhibits: Exhibit[] = [
     name: 'Ranger 2.0',
     line: 'Our VEX High Stakes robot, 2024–25',
     role: 'Co-Captain and Instructor, Teams 3134R and 2570R',
-    dates: 'Feb. 2021 to present',
+    dates: 'Co-Captain since Feb. 2021 · Instructor since 2023',
     summary: "Ranger 2.0 is Team 3134R's robot for VEX High Stakes, the 2024–25 season. I lead the C++ code that drives our robots on their own, and teach it to younger students.",
     points: [
       'Autonomous control with PID, pure pursuit and odometry.',

@@ -80,8 +80,8 @@ for name in ("stone", "objects", "stone-lite", "objects-lite"):
     subprocess.run(["npx", "-y", "@gltf-transform/cli@4", "optimize", HD / f"{name}.glb", packed, "--compress", "meshopt", "--join", "false", "--flatten", "false",
                     "--simplify", "false", "--palette", "false", "--instance", "false", "--prune-attributes", "false", "--prune-solid-textures", "false"], check=True, capture_output=True)
     (TO / f"{name}.bin").write_bytes(gzip.compress(packed.read_bytes(), 9))
-# Ranger 2.0 and car #96 are models of their own: parts used more than once are drawn as instances, and their textures are WebP.
-for name in ("ranger", "ranger-lite", "fs96", "fs96-lite"):
+# Ranger 2.0, car #96 and the VEX field (loaded only in its world) are models of their own: parts used more than once are drawn as instances, and their textures are WebP.
+for name in ("ranger", "ranger-lite", "fs96", "fs96-lite", "field", "field-lite"):
     packed = HD / f"packed-{name}.glb"
     subprocess.run(["npx", "-y", "@gltf-transform/cli@4", "optimize", HD / f"{name}.glb", packed, "--compress", "meshopt", "--join", "false", "--flatten", "false",
                     "--simplify", "false", "--palette", "false", "--instance", "true", "--instance-min", "2", "--texture-compress", "webp",

@@ -185,3 +185,32 @@ The world uses the default world camera: it registers no entry in `views` (see "
 ### Ground rules
 - The owner approved the walkthrough, the screenshots and the page's claims. The branch was merged into `main` after Formula Slug; push only after the owner says to.
 - Commit as the owner only, with no co-author or "generated with" lines.
+
+## VEX world: `t3/vex-pure-pursuit-world` (not merged)
+
+### What this branch is for
+Ranger 2.0's exhibit opens onto a full-size VEX High Stakes field, baked in Blender like the robot. Ranger runs a blue-side autonomous routine taken from the owner's match videos: it backs into a mobile goal, clamps it, sweeps the rings by the far wall and finishes touching the ladder. It steers by pure pursuit, and the page draws the planned route, the lookahead circle, the goal point (on a post, so the intake can't hide it) and the steering arc live. A grey twin runs the same route by "turn, then drive", side by side or on its own. Visitors can change the lookahead and the top speed, drag the route's points and replay.
+
+The story is a timed walkthrough in the Formula Slug card style (8 lines; 10 in "Both"; 6 for turn, then drive), each tied to what the robot is doing. Playback slows so every line stays up for about 2.6 s, and the "Simulated run" tag says when it does. Technical detail lives in "Show the math": L, the goal point in the robot's frame, κ = 2x/L² worked live, wheel speeds, cross-track and heading error. The column ends with the exhibit's own summary and a Details toggle; the world adds no new claims about the owner. It is labelled "A simulation of the technique, not our team's code".
+
+### Files
+- `src/worlds/vex/`: `field.json` (layout and routine, shared with the bake), `field.ts`, `sim.ts` (the path, pure pursuit, turn-then-drive, motor lag), `run.ts` (playback and walkthrough lines), `Scene.tsx` (field, lines, robots, camera), `index.tsx` (page), `vex.css`.
+- `scripts/blender/field.py` bakes `public/hd/field.bin` and `field-lite.bin`; `pack-hd.py` packs them with the robot.
+- `public/vex/ranger-skills.mp4` and `.jpg`: 8.5 s of `skills.mov` (49.0 to 57.5 s), cropped to the field, H.264 with no audio, 1.9 MB. The raw videos stay in `assets/vex-ref/`, which is ignored.
+- Shared files touched: `App.tsx` (worlds map and COLUMN), `Stage.tsx` (mounts `<VexScene>`), `exhibits.ts` (the dates line).
+
+### Camera
+The field stands on the gallery floor at x = −12, out of the gallery camera's sight (car #96's track is at x = +12), and the world registers `views.vex`: from above the blue wall, 56° down, fitted so the routine fills the space beside the column. The rig blends there, the alcove lamp dims and the gallery's Ranger hides on landing; the run starts once the camera has landed.
+
+### Checks so far
+- `astro check` and `npm run build`: 0 errors, 0 warnings.
+- With the world closed, home, Haggler, Formula Slug, USACO and the phone home are pixel-identical to `main` (6941170), at reduced motion.
+- Screenshots: desktop 1440×900 and phone 390×844 at full quality, including reduced motion. Headless frame rate held 60 fps; not measured on real hardware at pace levels 0 and 1.
+
+### Open issues
+- Goal and ring positions are set from the videos, not surveyed; the ladder, stakes and walls follow VEX's field playground.
+- The sim's times, ring counts and stops are simulation results, not match data.
+
+### Ground rules
+- Waiting for the owner's review of the screenshots. Don't merge or push until the owner approves.
+- Commit as the owner only, with no co-author or "generated with" lines.
