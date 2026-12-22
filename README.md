@@ -42,7 +42,7 @@ The baked 3D files in `public/hd/` are committed, so you don't need Blender or P
 | `src/worlds/scanner/` | The scanner's interactive page |
 | `src/content/` | The project write-ups and site text |
 | `src/data/trades.json` | The simulated trades, made by `scripts/generate_trades.py` |
-| `scripts/blender/` | Blender scripts that model the stone, the six objects and Ranger 2.0, and bake their lighting |
+| `scripts/blender/` | Blender scripts that model the stone, the six objects, Ranger 2.0 and Formula Slug car #96, and bake their lighting |
 | `scripts/pack-hd.py` | Compresses the Blender output into the files in `public/hd/` |
 
 To rebuild the art, install [uv](https://docs.astral.sh/uv/). Each script's first lines show how to run it,
