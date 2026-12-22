@@ -304,7 +304,7 @@ export default function FormulaSlugWorld() {
           </section>
           <section>
             <h3>What is simulated</h3>
-            <p className="fs-note">My own TypeScript sim, not Formula Slug's code, data or lap times. Invented {Math.round(drive.run.track.length)} m track; kinematic bicycle model ({CAR.wheelbase} m wheelbase) with a grip limit; a {SENSOR.range} m cone detector at {1 / SENSOR.every} Hz with noise and misses; drifting odometry.</p>
+            <p className="fs-note">My own TypeScript sim, not Formula Slug's code, data or lap times. Invented {Math.round(drive.run.track.length)} m track; kinematic bicycle model with a wheelbase of about {CAR.wheelbase} m (estimated) and a grip limit; a {SENSOR.range} m cone detector at {1 / SENSOR.every} Hz with noise and misses; drifting odometry.</p>
           </section>
           <section className="fs-pace">
             <h3>Run speed</h3>

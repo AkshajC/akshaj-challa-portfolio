@@ -60,7 +60,7 @@ export const exhibits: Exhibit[] = [
     line: 'Speed control for an autonomous race car',
     role: 'Software, Autonomous Team, UC Santa Cruz',
     dates: '2026 to present',
-    summary: "I work on speed control for UC Santa Cruz's student race car team.",
+    summary: "I work on speed control on the autonomous subteam of software at Formula Slug, UC Santa Cruz's Formula SAE team.",
     points: [
       'Tuned a PID speed controller automatically over 5,040 simulated runs.',
       'Anti-windup cut overshoot from 46.6 to 0.04 m/s in simulation.',
