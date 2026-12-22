@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { bySlug, type Exhibit, exhibits } from '../content/exhibits';
+import { bySlug, exhibits } from '../content/exhibits';
 import { site } from '../content/site';
 import { get, go, isTall, motion, set, TILE, useGallery } from './state';
+import { plainClick, WriteUp } from './WriteUp';
 
 const Stage = lazy(() => import('./Stage'));
 const worlds: Record<string, React.LazyExoticComponent<() => React.ReactNode>> = {
@@ -9,8 +10,6 @@ const worlds: Record<string, React.LazyExoticComponent<() => React.ReactNode>> =
 };
 /** Where the labels sit, as a share of the window's height, and the least room they keep above the name. */
 const [LABEL_TOP, LABEL_GAP] = [0.715, 12];
-
-const plainClick = (e: React.MouseEvent) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.button);
 
 function useWebGL() {
   const [ok, setOk] = useState(false);
@@ -53,19 +52,6 @@ function Turntable() {
     return () => off();
   }, []);
   return <div ref={el} className="area turn" />;
-}
-
-function WriteUp({ exhibit }: { exhibit: Exhibit }) {
-  return (
-    <article className="writeup">
-      <a className="back" href="/" onClick={(e) => plainClick(e) && (e.preventDefault(), go(null))}>Back to the gallery</a>
-      <h1 tabIndex={-1} data-title>{exhibit.name}</h1>
-      <p className="role">{exhibit.role}<br />{exhibit.dates}</p>
-      <p className="summary">{exhibit.summary}</p>
-      {exhibit.points.length > 0 && <ul>{exhibit.points.map((p) => <li key={p}>{p}</li>)}</ul>}
-      {exhibit.links.map((l) => <p key={l.href}><a className="link" href={l.href}>{l.label}</a></p>)}
-    </article>
-  );
 }
 
 export default function App({ initial = null }: { initial?: string | null }) {
