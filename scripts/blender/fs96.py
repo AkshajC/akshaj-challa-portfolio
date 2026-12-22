@@ -13,6 +13,7 @@ TRACK_F, TRACK_R = 0.61, 0.59       # wheel centre from the middle
 TYRE_R, TYRE_W, RIM_R = 0.2286, 0.19, 0.13      # 18 x 7.5 slicks on 10 in rims
 MID = 0.31                          # halfway between the nose and the back of the rear wing
 PLACE = Matrix.Scale(0.47, 4) @ Matrix.Translation((0, -MID, 0))
+WEB = False                         # set by fs96_web.py: coarser lettering, for the browser
 
 import fs96_tex as tex
 
@@ -307,17 +308,19 @@ def decal(text, centre, cap, lift, mat, width=None, slope=0.0, bold=0.0):
     font = bpy.data.fonts.load(str(TEX / "archivo.ttf"), check_existing=True)
     cu = bpy.data.curves.new(text, "FONT")
     cu.body, cu.font, cu.offset = text, font, bold
-    cu.align_x, cu.align_y, cu.resolution_u = "CENTER", "CENTER", 2 if LITE else 4
+    cu.align_x, cu.align_y, cu.resolution_u = "CENTER", "CENTER", 2 if LITE else 3 if WEB else 4
     t = link(bpy.data.objects.new(text, cu))
     me = bpy.data.meshes.new_from_object(t.evaluated_get(bpy.context.evaluated_depsgraph_get()))
     bpy.data.objects.remove(t)
-    # Cut the letters' long triangles small, so each stays on the curve instead of cutting under it.
+    # Cut the letters' long triangles small, so each stays on the curve instead of cutting under it. On the web they may be
+    # longer: across 3 cm the body's curve falls away by well under the lettering's 2.4 mm lift.
+    longest = (0.05 if LITE else 0.03) if WEB else 0.006
     import bmesh
     bm = bmesh.new()
     bm.from_mesh(me)
     bmesh.ops.triangulate(bm, faces=bm.faces)
     for _ in range(6):
-        long = [e for e in bm.edges if e.calc_length() * cap / 0.7 > 0.006]
+        long = [e for e in bm.edges if e.calc_length() * cap / 0.7 > longest]
         if not long:
             break
         bmesh.ops.subdivide_edges(bm, edges=long, cuts=1, use_grid_fill=False)
@@ -359,7 +362,7 @@ def seam(y, high=None, w=0.003):
 def fastener(y, z, side):
     """A quarter-turn fastener's head, flush on the panel."""
     at, n = on_body(y, z, side, 0.0016)
-    o = cyl("dzus", 0.0065, 0.0025, tuple(at), STEEL(), "z", 12, top=0.0055)
+    o = cyl("dzus", 0.0065, 0.0025, tuple(at), STEEL(), "z", 8 if WEB else 12, top=0.0055)
     o.rotation_mode = "QUATERNION"
     o.rotation_quaternion = Vector((0, 0, 1)).rotation_difference(n)
     return o
@@ -369,6 +372,8 @@ def panels():
     """The joins between the body's panels, as in the photo: the nose comes off just behind the blue hump, the cowl meets
     the sidepods in front of the number, and the sidepods split at the main hoop. Quarter-turn fasteners hold each join."""
     parts = [*seam(-0.675), *seam(0.14), *seam(HOOP + 0.015, lambda y: 0.43)]
+    if WEB and LITE:        # on a phone the fasteners are a few pixels across
+        return parts
     for side in (-1, 1):
         for y, heights in ((-0.675 + 0.018, (0.18, 0.3, 0.42)), (0.14 + 0.018, (0.16, 0.3, 0.45, 0.58)), (HOOP + 0.035, (0.16, 0.3))):
             parts += [fastener(y, z, side) for z in heights]
@@ -478,9 +483,8 @@ def front_wing():
     carbon = CARBON()
     parts = [foil((-1.26, 0.075), (-0.8, 0.1), -0.7, 0.7, carbon, 0.1)]
     for s in (-1, 1):
-        # The upper flaps stand above the endplate, as in the photo.
-        parts += [foil((-0.84, 0.12), (-0.62, 0.22), s * 0.26, s * 0.7, carbon, 0.1),
-                  foil((-0.62, 0.24), (-0.4, 0.4), s * 0.26, s * 0.62, carbon, 0.1)]
+        # One large flap, steep and deep-chorded, standing above the back of the endplate, as in the photo.
+        parts.append(foil((-0.67, 0.19), (-0.37, 0.41), s * 0.25, s * 0.7, carbon, 0.13, 0.07))
         parts += endplate(FRONT_PLATE, s * 0.703, [(grow(SWOOSH, 0.012), WHITE(), 0.002), (SWOOSH, BLUE(), 0.0035)])
         parts.append(box("pylon", (0.012, 0.18, 0.06), (s * 0.12, -1.0, 0.13), carbon, 0.003))
     return parts
@@ -576,7 +580,7 @@ def suspension():
 def lathe(name, profile, at, mat, sides=44, uv=None, outward=False):
     """Spin (x, radius) pairs around the x axis. uv(radius) gives the picture's v at each radius (u goes once round), for maps that run across a ring.
     outward turns every face away from the wheel's centre, as a tyre's should."""
-    sides = 24 if LITE else sides
+    sides = 24 if LITE else min(sides, 36) if WEB else sides
     v, f, n = [], [], len(profile)
     for i in range(sides):
         a = 2 * math.pi * i / sides
@@ -617,14 +621,14 @@ def wheel(x, y):
         lathe("rim", side([(w * 0.47, RIM_R + 0.006), (w * 0.44, RIM_R - 0.006), (-w * 0.4, RIM_R - 0.006), (-w * 0.46, RIM_R + 0.004)]), at, SILVER()),
         # The face sits in from the outside, as on the team's ten-inch wheels: spokes over a dark hub and brake.
         lathe("face", side([(w * 0.3, RIM_R - 0.006), (w * 0.28, RIM_R - 0.03), (w * 0.24, RIM_R - 0.034)]), at, SILVER()),
-        cyl("brake", RIM_R - 0.02, 0.03, (x - s * 0.02, y, R), FRAME(), "x", 32),
+        cyl("brake", RIM_R - 0.02, 0.03, (x - s * 0.02, y, R), FRAME(), "x", 24 if WEB else 32),
         cyl("hub", 0.05, 0.05, (x + s * w * 0.18, y, R), FRAME(), "x", 24, 0.004),
         cyl("nut", 0.024, 0.03, (x + s * w * 0.27, y, R), SILVER(), "x", 6, 0.002),
     ]
     for k in range(8):
         a = 2 * math.pi * k / 8 + 0.2
         r = (0.05 + RIM_R - 0.03) / 2
-        parts.append(box("spoke", (0.018, RIM_R - 0.075, 0.016), (x + s * w * 0.25, y + r * math.cos(a), R + r * math.sin(a)), SILVER(), 0.003, (a, 0, 0)))
+        parts.append(box("spoke", (0.018, RIM_R - 0.075, 0.016), (x + s * w * 0.25, y + r * math.cos(a), R + r * math.sin(a)), SILVER(), 0 if WEB else 0.003, (a, 0, 0)))
     return parts
 
 
@@ -670,3 +674,12 @@ def car():
     o = build()
     o.data.transform(PLACE)
     return o
+
+
+def site():
+    """For the alcove: the car under one empty, as Ranger is, so capture.py shapes leaves it to fs96_web.py and keeps only its stand."""
+    o = car()
+    o.name = o.data.name = "fs96"
+    root = link(bpy.data.objects.new("formula-slug", None))
+    o.parent = root
+    return {"": root}

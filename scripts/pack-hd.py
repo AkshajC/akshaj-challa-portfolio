@@ -80,8 +80,8 @@ for name in ("stone", "objects", "stone-lite", "objects-lite"):
     subprocess.run(["npx", "-y", "@gltf-transform/cli@4", "optimize", HD / f"{name}.glb", packed, "--compress", "meshopt", "--join", "false", "--flatten", "false",
                     "--simplify", "false", "--palette", "false", "--instance", "false", "--prune-attributes", "false", "--prune-solid-textures", "false"], check=True, capture_output=True)
     (TO / f"{name}.bin").write_bytes(gzip.compress(packed.read_bytes(), 9))
-# Ranger 2.0 is a model of its own: parts used more than once are drawn as instances, and its textures are WebP.
-for name in ("ranger", "ranger-lite"):
+# Ranger 2.0 and car #96 are models of their own: parts used more than once are drawn as instances, and their textures are WebP.
+for name in ("ranger", "ranger-lite", "fs96", "fs96-lite"):
     packed = HD / f"packed-{name}.glb"
     subprocess.run(["npx", "-y", "@gltf-transform/cli@4", "optimize", HD / f"{name}.glb", packed, "--compress", "meshopt", "--join", "false", "--flatten", "false",
                     "--simplify", "false", "--palette", "false", "--instance", "true", "--instance-min", "2", "--texture-compress", "webp",
@@ -90,5 +90,6 @@ for name in ("ranger", "ranger-lite"):
 (HERE.parent / "src/gallery/gain.json").write_text(json.dumps({k: round(v, 5) for k, v in gain.items()}) + "\n")
 size = lambda *n: sum((TO / k).stat().st_size for k in n)
 kb = lambda n: f"{n / 1024:.0f} KB"
-print(gain, "| desktop", kb(total["wide"] + size("around.webp", "stone.bin", "objects.bin", "ranger.bin")), "pictures", kb(total["wide"]), "stone", kb(size("stone.bin")), "objects", kb(size("objects.bin")), "ranger", kb(size("ranger.bin")),
-      "| phone", kb(total["small"] + size("around.webp", "stone-lite.bin", "objects-lite.bin", "ranger-lite.bin")), "pictures", kb(total["small"]), "stone", kb(size("stone-lite.bin")), "objects", kb(size("objects-lite.bin")), "ranger", kb(size("ranger-lite.bin")))
+for tag, k, models in (("desktop", "wide", ("stone", "objects", "ranger", "fs96")), ("phone", "small", ("stone-lite", "objects-lite", "ranger-lite", "fs96-lite"))):
+    print(f"| {tag}", kb(total[k] + size("around.webp", *(f"{m}.bin" for m in models))), "pictures", kb(total[k]), *(f"{m.split('-')[0]} {kb(size(f'{m}.bin'))}" for m in models))
+print("gain", gain)

@@ -11,32 +11,18 @@ It replaces the placeholder car in the gallery's Formula Slug alcove with a mode
   - `fs96_tex.py` (new): numpy-made images for the carbon weave, the paint wear and the tyre sidewall normal map, and the materials that use them.
   - `fs96_look.py`: outdoor sun and sky lighting, Khronos PBR Neutral, and a side camera tipped 4°.
 
+- This session (after the owner approved the `d8b9790` look):
+  - `fs96.py`: the front wing's two upper flaps are now one large, steep, dark carbon flap, as in the photo. Also adds a `WEB` switch (coarser lettering, 36-sided tyres, unbevelled spokes, 8-sided fasteners, and no fasteners on lite) and `site()`, which hangs the car under an empty named `formula-slug`, as Ranger does.
+  - `fs96_web.py` (new): exports `.out/hd/fs96[-lite].glb` with the carbon, wear and sidewall textures. It re-encodes the wear picture to sRGB for glTF and squeezes the tiling UVs into 0..1, with a KHR_texture_transform putting the tiling back, so they quantize. It also averages the contact shading over smooth faces so vertices weld. Without that averaging the file was 60% larger.
+  - `objects.py` uses `fs96.site`, so `objects.glb` keeps only the car's stand. `pack-hd.py` packs `fs96`. `models.ts` loads `model('fs96')`.
+  - Niche 3 was re-baked, the site was repacked, `gallery-wide.webp` was recaptured, and `npm run build` is clean.
+  - Sizes: fs96.bin is 172 KB on desktop and 107 KB on phones (34.5k and 19.5k triangles). Ranger is 267 KB and 163 KB. Totals are 2404 KB on desktop and 1218 KB on phones, both below the totals before this session, because the car left objects.bin (524 KB → 303 KB).
+
 ## Open issues
-- **Review pending.** The owner has not yet answered on the `d8b9790` renders. To regenerate them, run this from `scripts/blender`:
-  `uv run --no-project --python 3.13 --with bpy==5.3.1 fs96_look.py side three samples=160`
-  It writes `.out/fs96-side.png` and `.out/fs96-three.png`. Show them side by side with the photo.
-- The textures reach Blender renders only. `capture.py shapes` exports objects.glb without UVs, so the site would show plain colours. This is solved by the first item under "What's left".
-- Triangles: 54k on desktop and 31k on lite, up from 36k and 18k. Most of the increase is the subdivided lettering in `decal()`. Coarsen it for the web.
-- Still unlike the photo: the front wing's upper flaps are thin plates (the photo shows one large dark flap), and there is no driver.
-- Local `main` was fast-forwarded to `3667e32` before the owner said not to merge without approval. It is not pushed. Don't touch `main` without asking.
-
-## What's left, once the owner approves the look
-1. Give the car its own textured web model, as Ranger has:
-   - `fs96_web.py` exports `fs96.glb` (and the lite version) with UVs and images.
-   - `fs96.site()` returns `{"": root_empty}`, so `capture.py shapes` skips the car but keeps its stand.
-   - Add a `pack-hd.py` entry and `model('fs96')` in `src/gallery/models.ts`.
-2. `capture.py shapes` and `capture.py shapes lite`, then `capture.py niches=3 redo=…`, then `uv run scripts/pack-hd.py`.
-3. Recapture `public/gallery-wide.webp`, run `npm run build`, and check the alcove and the /formula-slug page in the browser.
-4. Update from the latest `main` and resolve any conflicts. **Stop for the owner's review.** Merge or push only with their explicit OK.
-
-## Owner's latest feedback (applied in `d8b9790`, awaiting their verdict)
-> The car is recognisable but reads as a toy next to my photo, not photoreal like Ranger. Don't push; fix these on formula-slug-96 and stop for my review:
-> 1. Colour: saturated golden yellow like the photo, not pale orange.
-> 2. Shape: sharper, flatter nose and more angular sidepods; less blobby.
-> 3. Add "UC SANTA CRUZ" on the sidepod as in the photo (it's the school, not a sponsor).
-> 4. Realism: panel gaps and fasteners, carbon-fibre texture on the wing elements and floor, satin (not glossy) paint with subtle wear, rubber tyre sidewall detail.
-> 5. Rear wing: dark carbon main elements with the yellow wave endplates.
-> Then show me side-by-side renders against fs96-side.png (my photo) from the same angle plus a 3/4 view, and STOP. Don't merge or push until I approve. From now on, always stop at checkpoints I ask for.
+- **Review pending.** The owner hasn't yet seen the alcove on localhost. Run `npm run dev` and open http://localhost:4321.
+- On its own page, under the studio light, the tops of the wings and tyres look pale grey. The committed (HEAD) car looks the same, so this comes from the lighting, not the export.
+- There is still no driver.
+- Local `main` is at `3667e32` and not pushed. Don't touch `main` without asking.
 
 ## Exact next step
-Get the owner's verdict on the `d8b9790` renders. If they ask for changes, make them in `fs96.py` / `fs96_tex.py`, re-render both views, show them and stop again. If they approve, start with item 1 under "What's left" (`fs96_web.py`).
+Wait for the owner's OK on the alcove. With it, merge `formula-slug-96` into `main` and push. Do neither without their explicit approval.
