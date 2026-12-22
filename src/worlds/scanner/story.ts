@@ -20,8 +20,11 @@ export const story = {
   view: { pos: new Vector3(), quat: new Quaternion(), fov: 30 },
   /** Where the trade under the pointer is on screen, for the card beside it. */
   onMove: null as null | ((x: number, y: number, r: number) => void),
-  /** Your turn: flag a trade if it is alone within this many cuts. `cut` eases toward `goal`. */
-  threshold: { goal: 4.2, cut: 4.2, v: 0 },
+  /**
+   * Your turn: flag a trade if it is alone within this many cuts. `cut` eases toward `goal`. It starts at 7.0, where the
+   * simulated day comes closest to the real model's precision 0.96 and recall 0.87: 33 flagged, 32 of the 40 planted caught.
+   */
+  threshold: { goal: 7, cut: 7, v: 0 },
   /** Where each quiet label in the scene sits on screen, and how clearly it shows. Written by the scene, read by the page. */
   marks: [] as { x: number; y: number; show: number }[],
 };

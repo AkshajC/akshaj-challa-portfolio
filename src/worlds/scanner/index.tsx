@@ -150,15 +150,14 @@ export default function ScannerWorld() {
             <h1 tabIndex={-1} data-title>{exhibit.name}</h1>
             <p className="role">{exhibit.role}<br />{exhibit.dates}</p>
             <h2>The tape</h2>
-            <p>An options feed is a stream of trades, all day long. These are {count.format(N)} simulated ones from one day, each a steel pin. A taller pin is more money.</p>
+            <p>An options feed is a stream of trades, all day long. Here are {count.format(N)} simulated ones from one day, each a steel pin. Taller means more money.</p>
             <p className="hint"><span className="by-mouse">Point at a pin to slow the tape and read its trade.</span><span className="by-touch">Tap a pin to read its trade.</span></p>
           </div>
         </section>
         <section className="chapter" data-at={1}>
           <div className="chapter-text">
             <h2>The surface</h2>
-            <p>Traders read the same trades as a chain: strike price across, days to expiry in depth. The metal rises where trades crowd, weighted by size.</p>
-            <p>Most of the day sits in one hill near the share price. A few pins stand off by themselves.</p>
+            <p>Traders read the same trades as a chain: strike price across, days to expiry in depth. Most of the day piles into one hill near the share price. A few pins stand off alone.</p>
             <p className="hint">Drag the scene to turn it.</p>
           </div>
         </section>
@@ -166,15 +165,14 @@ export default function ScannerWorld() {
           {stopsIn(2).map((top) => <span key={top} className="stop" style={{ top }} />)}
           <div className="chapter-text sticky">
             <h2>The cuts</h2>
-            <p>An isolation forest slices the trades at random until each one stands alone. A trade in the crowd takes many cuts. An odd one is alone after a few.</p>
+            <p>An isolation forest slices the trades at random until each one stands alone. A crowded trade takes many cuts. An odd one is alone after a few.</p>
             <CutReadout />
           </div>
         </section>
         <section className="chapter" data-at={3}>
           <div className="chapter-text">
             <h2>The groups</h2>
-            <p>The forest says which trades are odd. It doesn't say what kind of trading the rest is. For that, k-means sorts the same trades into four groups by size, volume against open interest, strike and days to expiry.</p>
-            <p>Three are everyday flow. The fourth is {GROUPS[3].n} trades, large and far above the price, and every trade turned red sits in it.</p>
+            <p>K-means sorts the same trades into four groups by size, volume, strike and expiry. Three are everyday flow. The fourth, {GROUPS[3].n} large trades far above the price, holds every red one.</p>
             <p className="hint"><span className="by-mouse">Point at a pin to see its group.</span><span className="by-touch">Tap a pin to see its group.</span></p>
           </div>
         </section>
@@ -182,10 +180,8 @@ export default function ScannerWorld() {
           {stopsIn(4).map((top) => <span key={top} className="stop" style={{ top }} />)}
           <div className="chapter-text sticky">
             <h2>The alert</h2>
-            <p>When a trade comes apart this fast, the scanner sends an alert. At ThinkSabio it went out to about 900 subscribers, on a feed of about 120,000 options contracts a day.</p>
-            <p>In testing it scored precision 0.96 and recall 0.87: of the trades it flagged, 96% were really unusual, and of the unusual trades, it caught 87%. The trays are drawn to scale from those two numbers, per 100 unusual trades.</p>
-            <p>On 1,500 labeled trades it was about 90% accurate, 27 points above a simple volume rule.</p>
-            <p className="hint">The model's method is shown here on simulated trades. No company data is used.</p>
+            <p>When a trade comes apart this fast, the scanner sends an alert. At ThinkSabio, alerts went to about 900 subscribers. The trays show the real model's tested precision and recall, per 100 unusual trades.</p>
+            <p className="hint">The method is shown on simulated trades. No company data is used.</p>
           </div>
         </section>
         <section className="chapter last" data-at={5}>
@@ -193,7 +189,10 @@ export default function ScannerWorld() {
             <h2>Your turn</h2>
             <p>Where to draw the line is a choice. Flag more and you catch more, along with more false alarms.</p>
             <Threshold />
-            <Details exhibit={exhibit} />
+            <div className="story-end">
+              <h2>The real project</h2>
+              <Details exhibit={exhibit} />
+            </div>
           </div>
         </section>
       </div>
@@ -306,21 +305,53 @@ function TradeCard() {
   );
 }
 
-/** The quiet labels in the scene: the four groups, then the four trays of results. The scene says where each one is. */
+/** The labels in the scene: the four groups, then the four trays of results. The scene says where each one is. */
 function Marks() {
   const refs = useRef<(HTMLParagraphElement | null)[]>([]);
   useEffect(() => {
     let raf = 0;
+    const boxes = Array.from({ length: MARKS }, () => ({ x: 0, y: 0, w: 0, h: 0, on: false }));
     const loop = () => {
       raf = requestAnimationFrame(loop);
+      // Each label is centred under its point. Where two would touch, they are pushed apart up and down, a little at a time
+      // over a few rounds, so the groups' labels never sit on each other however the scene is turned.
       for (let k = 0; k < MARKS; k++) {
         const el = refs.current[k];
         const m = story.marks[k];
+        const box = boxes[k];
+        box.on = !!el && !!m && m.show > 0.01;
+        if (!box.on) continue;
+        [box.x, box.y, box.w, box.h] = [m.x, m.y + 6, el!.offsetWidth, el!.offsetHeight];
+      }
+      const gap = 6;
+      for (let round = 0; round < 8; round++) {
+        let moved = false;
+        for (let i = 0; i < MARKS; i++)
+          for (let j = i + 1; j < MARKS; j++) {
+            const [a, b] = [boxes[i], boxes[j]];
+            if (!a.on || !b.on) continue;
+            const across = (a.w + b.w) / 2 + gap - Math.abs(a.x - b.x);
+            const [upper, lower] = a.y <= b.y ? [a, b] : [b, a];
+            const down = upper.y + upper.h + gap - lower.y;
+            if (across <= 0 || down <= 0) continue;
+            upper.y -= down / 2;
+            lower.y += down / 2;
+            moved = true;
+          }
+        if (!moved) break;
+      }
+      for (let k = 0; k < MARKS; k++) {
+        const el = refs.current[k];
         if (!el) continue;
-        const show = m ? m.show : 0;
+        const { on, x, y, w, h } = boxes[k];
+        const show = on ? story.marks[k].show : 0;
         el.style.opacity = show.toFixed(3);
-        el.style.visibility = show > 0.01 ? 'visible' : 'hidden';
-        if (m && show > 0.01) el.style.translate = `${m.x.toFixed(1)}px ${m.y.toFixed(1)}px`;
+        el.style.visibility = on ? 'visible' : 'hidden';
+        if (!on) continue;
+        // Kept on screen, clear of the page's top bar.
+        const cx = Math.min(Math.max(x, w / 2 + 8), innerWidth - w / 2 - 8);
+        const cy = Math.min(Math.max(y, 64), innerHeight - h - 8);
+        el.style.translate = `${cx.toFixed(1)}px ${cy.toFixed(1)}px`;
       }
     };
     loop();
@@ -357,7 +388,7 @@ function Threshold() {
       <p className="threshold-score" aria-live="polite">
         {`${flagged} flagged. ${caught} of the ${PLANTED_TOTAL} planted unusual trades caught, ${wrong} false ${wrong === 1 ? 'alarm' : 'alarms'}.`}
       </p>
-      <p className="hint">The simulated day hides {PLANTED_TOTAL} unusual trades among {count.format(N)}, so any threshold can be scored.</p>
+      <p className="hint">The simulated day hides {PLANTED_TOTAL} unusual trades among {count.format(N)}. The slider starts where it comes closest to the real model's precision 0.96 and recall 0.87.</p>
     </div>
   );
 }
