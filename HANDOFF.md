@@ -1,6 +1,6 @@
 # Handoff: `main`
 
-`main` holds three merged branches: `scanner-revamp` (e61c507), `formula-slug-96`, and `t3/formula-slug-driverless-sim`, the Formula Slug world. Each has its own section below. Push to origin only after the owner confirms.
+`main` holds four merged branches: `scanner-revamp` (e61c507), `formula-slug-96`, `t3/formula-slug-driverless-sim` (the Formula Slug world), and `t3/pitch-usaco-exhibit-concepts` (the USACO world, merged after Formula Slug). Each has its own section below. Push to origin only after the owner confirms.
 
 ## Scanner: `scanner-revamp` (merged)
 
@@ -142,3 +142,46 @@ The gallery then does the rest. `Rig.tsx` blends from the gallery camera to the 
 - Frame-rate check on AC power with Low Power Mode off, as for the scanner.
 - The loop-closure correction lines are drawn to true scale and are only a few pixels long in the overview. The sweeping ring and the shrinking outlines carry the moment. Don't exaggerate them without asking.
 - The web model of #96 is one joined mesh, so its wheels don't turn or steer.
+
+## USACO world: `t3/pitch-usaco-exhibit-concepts` (merged)
+
+### What this branch is for
+The owner is now USACO Platinum. The exhibit says Platinum, 2023 to 2026, and its world shows one Gold-level problem, "the kind of problem I had to master to reach Platinum". It is never presented as a Platinum problem or as a specific contest problem the owner solved.
+
+The world is "Two ways out", picked from three pitched concepts. The alcove's maze cube flies in, turns over and opens: its left and right faces swing out and become two copies of one maze, and the rest folds away. Then two methods race from the blue light to the gold one, where mud costs 5 to cross and open ground costs 1:
+- **Try every route:** a depth-first search over every simple path. It stops counting at 2,000,000 steps and says so.
+- **Closest first:** Dijkstra with a binary heap.
+
+The step counts are real, computed in the browser on the maze shown. The visitor draws walls or mud, picks 8, 12 or 16 squares a side, asks for a new maze, or watches again.
+
+There is no write-up. The story is a timed walkthrough of 10 short lines (`walkthrough.ts`), each tied to a moment of the race; the race only moves as far as the current line allows. Dots, back, next and pause let the visitor reread or skip. Going back replays both solvers to the exact step counts noted when that line began. With reduced motion nothing plays on its own: each next shows its moment already reached. After an edit the walkthrough picks up at line 3, the race itself. Anything technical lives in "Show the math"; the column holds only the title, the controls and one details line.
+
+### Files
+Everything is in `src/worlds/usaco/`:
+- `maze.ts`: the maze, the generator, both solvers, and E.
+- `walkthrough.ts`: the 10 narration lines, how long each holds, and what the boards do while it shows.
+- `race.ts`: steps the race through the walkthrough (play, pause, back, next, replay), edits, and the readout the page subscribes to.
+- `cube.ts`: splits the shelf cube's joined gold mesh into its faces, by connected pieces, plus the hinge maths.
+- `Scene.tsx`: the unfold, the boards, the glows and picking.
+- `index.tsx`: the column, headline, narration and its controls, numbers and "Show the math".
+- `usaco.css`: the world's own styles.
+
+Shared files touched: `App.tsx` (worlds map and COLUMN), `Stage.tsx` (mounts `<Usaco>`), `exhibits.ts` and `site.ts` (Platinum).
+
+### Camera
+The world uses the default world camera: it registers no entry in `views` (see "World camera hook" above), so the rig, the alcove spotlight and the flown cube behave as for any plain world. The boards are fitted to whatever part of the screen the page leaves free (`race.frame`). If it ever needs its own shots, use `views`; don't write another camera hook.
+
+### Checks so far
+- `npm run build`: 0 errors, 0 warnings.
+- The C++ snippet in "Show the math" compiles with clang++ `-std=c++17 -Wall` and matches the TS Dijkstra on 6 mazes.
+- Both solvers agree with a brute relaxation on 15 mazes.
+- Screenshots: desktop 1440×900 and phone 390×844, at full quality (`__pace.level === 0`), including reduced motion.
+- Not measured: the frame rate on real hardware at pace levels 0 and 1.
+
+### Open issues
+- `public/resume.pdf` still says "USACO Gold (2023–2025)". Its source is not in this repo, so the owner must update it.
+- On close, the boards fold back first, then ride with the cube to the shelf.
+
+### Ground rules
+- The owner approved the walkthrough, the screenshots and the page's claims. The branch was merged into `main` after Formula Slug; push only after the owner says to.
+- Commit as the owner only, with no co-author or "generated with" lines.

@@ -5,6 +5,7 @@ import { Color, type Group, NoToneMapping, type Object3D, PCFShadowMap } from 't
 import { studio, surroundings } from './env';
 import { Drive } from '../worlds/formula-slug/Scene';
 import { Story } from '../worlds/scanner/Scene';
+import { Usaco } from '../worlds/usaco/Scene';
 import { Exhibits, type Glass, warm } from './Exhibits';
 import { Finish } from './finish';
 import { Floor } from './Floor';
@@ -41,6 +42,7 @@ function World() {
       {glass && <Floor hide={nodes['ai-research-glass']} show={glass.stand} skip={air} />}
       <Story env={front} />
       <Drive env={front} nodes={nodes} />
+      <Usaco env={front} />
       {glass && <Ready />}
     </>
   );
