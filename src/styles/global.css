@@ -128,7 +128,21 @@
   .readout-cuts { display: grid; gap: 0.35rem; margin-top: 0.6rem; font-variant-numeric: tabular-nums; }
   .readout-cuts .big { font-size: 1.25rem; font-weight: 650; line-height: 1.25; color: var(--color-bone); }
   .story-area { grid-area: 1 / 2; }
-  .world[data-chapter='1'] .story-area, .world[data-chapter='2'] .story-area { cursor: grab; }
+  .world:is([data-chapter='1'], [data-chapter='2'], [data-chapter='3'], [data-chapter='5']) .story-area { cursor: grab; }
+  /* Quiet labels in the scene, placed each frame where the scene says; centred on their point, just below it. */
+  .marks { position: fixed; inset: 0; z-index: 5; pointer-events: none; }
+  .mark { position: absolute; top: 0; left: 0; display: grid; justify-items: center; transform: translate(-50%, 0.4rem); font-size: 0.8125rem; font-weight: 600; line-height: 1.3; color: var(--color-bone); text-align: center; white-space: nowrap; text-shadow: 0 1px 8px rgb(0 0 0 / 0.9), 0 0 2px rgb(0 0 0 / 0.9); visibility: hidden; }
+  .mark span { font-weight: 500; color: var(--color-ash); font-variant-numeric: tabular-nums; }
+  .mark.tray { transform: translate(-50%, 0.25rem); }
+  .mark.red { color: #ff8a73; }
+  .mark b { font-weight: inherit; }
+  .mark-short { display: none; }
+  @media (max-width: 640px) { .mark-long, .mark span { display: none; } .mark-short { display: inline; } .mark { font-size: 0.75rem; } }
+  .threshold { display: grid; gap: 0.5rem; margin-block: 0.4rem 0.8rem; font-variant-numeric: tabular-nums; }
+  .threshold label { font-weight: 600; color: var(--color-bone); }
+  .threshold output { color: #ff8a73; }
+  .threshold input { width: 100%; height: 2.75rem; accent-color: var(--color-flag); cursor: pointer; }
+  .threshold .threshold-score { color: var(--color-bone); }
   .story-area[data-drag] { cursor: grabbing; }
   .story-hud { grid-area: 1 / 2; position: relative; pointer-events: none; }
   .sim-tag { position: absolute; left: 1.5rem; bottom: 1.25rem; font-size: 0.8125rem; color: var(--color-ash); }

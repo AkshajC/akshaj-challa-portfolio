@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { exhibits } from '../../content/exhibits';
 import { pace } from '../../gallery/state';
 import { Back, Details } from '../../gallery/WriteUp';
-import { cuts, DAYS, DEPTH, FLAGGED, MONEYNESS, N, PREMIUM, rows, TIME, TYPICAL, VOL_OI } from './layout';
+import { MARKS, RESULTS } from './Alert';
+import { cuts, DAYS, DEPTH, FLAGGED, GROUP, GROUPS, MONEYNESS, N, PLANTED, PLANTED_TOTAL, PREMIUM, rows, TIME, TYPICAL, VOL_OI } from './layout';
 import { smooth, STOPS, story, subject, useReadout } from './story';
 
 const exhibit = exhibits[0];
@@ -22,8 +23,23 @@ function sayCut({ axis, at, keepBelow }: (typeof cuts.odd.steps)[number]) {
   return `Keep strikes ${side} ${Math.abs(pct)}% ${pct < 0 ? 'under' : 'over'} the share price`;
 }
 
-/** The cuts chapter is this many screens long, so each cut gets its own stretch of scrolling. */
+/** The cuts chapter is this many screens long, so each cut gets its own stretch of scrolling; the alert has three beats. */
 const LONG = 3;
+const ALERT_LONG = 3;
+/** Where a stop falls within its chapter, as a share of the chapter's height. */
+const stopsIn = (at: number) => STOPS.filter((p) => p > at && p < at + 1).map((p) => `${((p - at) * 100).toFixed(2)}%`);
+
+/** The four k-means groups, in words: what sets each apart, from the simulated day. */
+const GROUP_NAMES = ['Above the price, a month out', 'At the price, a month out', 'Expiring within two weeks', 'Large, far above the price, heavy volume'];
+/** The same, short enough to sit side by side on a phone. */
+const GROUP_SHORT = ['Above the price', 'At the price', 'Expiring soon', 'Large, far out'];
+
+/** What a threshold of `t` cuts flags on the simulated day, scored against the trades planted as unusual. */
+function score(t: number) {
+  let [flagged, caught] = [0, 0];
+  for (const r of rows) if (r[DEPTH] <= t + 1e-6) [flagged, caught] = [flagged + 1, caught + (r[PLANTED] ? 1 : 0)];
+  return { flagged, caught, wrong: flagged - caught };
+}
 
 export default function ScannerWorld() {
   const column = useRef<HTMLDivElement>(null);
@@ -44,15 +60,16 @@ export default function ScannerWorld() {
       let p = at(sections.at(-1)!);
       for (let i = 0; i < sections.length - 1; i++) {
         // A long chapter has done its work once its last screen is in view; after that the story waits for the next.
+        // Each chapter's share runs from its top to the next one's, so a long chapter plays its beats across its whole length.
         const a = sections[i].offsetTop;
-        const end = a + Math.max(el.clientHeight, sections[i].offsetHeight - el.clientHeight);
-        if (y < sections[i + 1].offsetTop) {
+        const end = sections[i + 1].offsetTop;
+        if (y < end) {
           p = at(sections[i]) + Math.min(1, Math.max(0, y - a) / (end - a)) * (at(sections[i + 1]) - at(sections[i]));
           break;
         }
       }
       story.p = p;
-      world?.setAttribute('data-chapter', String(Math.min(2, Math.floor(p + 0.4))));
+      world?.setAttribute('data-chapter', String(Math.min(5, Math.floor(p + 0.4))));
 
       // Each chapter's words fade out as the next fade in, and drift only a little, so none is ever seen half off the column.
       const h = el.clientHeight;
@@ -125,6 +142,7 @@ export default function ScannerWorld() {
         <p className="sim-tag">Simulated data</p>
       </div>
       <TradeCard />
+      <Marks />
       <div ref={column} className="story">
         <section className="chapter" data-at={0}>
           <div className="chapter-text">
@@ -145,7 +163,7 @@ export default function ScannerWorld() {
           </div>
         </section>
         <section className="chapter long" data-at={2} style={{ '--long': LONG } as React.CSSProperties}>
-          {STOPS.map((p) => <span key={p} className="stop" style={{ top: `${((p - 2) * (LONG - 1) * 100) / LONG}%` }} />)}
+          {stopsIn(2).map((top) => <span key={top} className="stop" style={{ top }} />)}
           <div className="chapter-text sticky">
             <h2>The cuts</h2>
             <p>An isolation forest slices the trades at random until each one stands alone. A trade in the crowd takes many cuts. An odd one is alone after a few.</p>
@@ -154,12 +172,27 @@ export default function ScannerWorld() {
         </section>
         <section className="chapter" data-at={3}>
           <div className="chapter-text">
-            <h2>Next</h2>
-            <p className="hint">The clusters, the alert and your turn with the threshold come in the next round.</p>
+            <h2>The groups</h2>
+            <p>The forest says which trades are odd. It doesn't say what kind of trading the rest is. For that, k-means sorts the same trades into four groups by size, volume against open interest, strike and days to expiry.</p>
+            <p>Three are everyday flow. The fourth is {GROUPS[3].n} trades, large and far above the price, and every trade turned red sits in it.</p>
+            <p className="hint"><span className="by-mouse">Point at a pin to see its group.</span><span className="by-touch">Tap a pin to see its group.</span></p>
           </div>
         </section>
-        <section className="chapter last" data-at={3}>
+        <section className="chapter long" data-at={4} style={{ '--long': ALERT_LONG } as React.CSSProperties}>
+          {stopsIn(4).map((top) => <span key={top} className="stop" style={{ top }} />)}
+          <div className="chapter-text sticky">
+            <h2>The alert</h2>
+            <p>When a trade comes apart this fast, the scanner sends an alert. At ThinkSabio it went out to about 900 subscribers, on a feed of about 120,000 options contracts a day.</p>
+            <p>In testing it scored precision 0.96 and recall 0.87: of the trades it flagged, 96% were really unusual, and of the unusual trades, it caught 87%. The trays are drawn to scale from those two numbers, per 100 unusual trades.</p>
+            <p>On 1,500 labeled trades it was about 90% accurate, 27 points above a simple volume rule.</p>
+            <p className="hint">The model's method is shown here on simulated trades. No company data is used.</p>
+          </div>
+        </section>
+        <section className="chapter last" data-at={5}>
           <div className="chapter-text">
+            <h2>Your turn</h2>
+            <p>Where to draw the line is a choice. Flag more and you catch more, along with more false alarms.</p>
+            <Threshold />
             <Details exhibit={exhibit} />
           </div>
         </section>
@@ -250,7 +283,13 @@ function TradeCard() {
   const { title, detail } = describe(i, last.current.chapter === 0);
   return (
     <div ref={card} className="card" data-open={hover >= 0} role="status">
-      {last.current.chapter === 2 ? (
+      {last.current.chapter === 3 ? (
+        <>
+          <p className="card-title">{GROUP_NAMES[rows[i][GROUP]]}</p>
+          <p>{`One of ${count.format(GROUPS[rows[i][GROUP]].n)} trades in this k-means group.`}</p>
+          <p className="card-note">{`${title}. Simulated trade.`}</p>
+        </>
+      ) : last.current.chapter === 2 || last.current.chapter === 5 ? (
         <>
           <p className="card-title">{`Alone after ${cutsOf(rows[i][DEPTH])} cuts`}</p>
           <p>{`On average across the forest's 300 trees. A typical trade needs ${cutsOf(TYPICAL)}.`}</p>
@@ -263,6 +302,62 @@ function TradeCard() {
           <p className="card-note">Simulated trade.</p>
         </>
       )}
+    </div>
+  );
+}
+
+/** The quiet labels in the scene: the four groups, then the four trays of results. The scene says where each one is. */
+function Marks() {
+  const refs = useRef<(HTMLParagraphElement | null)[]>([]);
+  useEffect(() => {
+    let raf = 0;
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      for (let k = 0; k < MARKS; k++) {
+        const el = refs.current[k];
+        const m = story.marks[k];
+        if (!el) continue;
+        const show = m ? m.show : 0;
+        el.style.opacity = show.toFixed(3);
+        el.style.visibility = show > 0.01 ? 'visible' : 'hidden';
+        if (m && show > 0.01) el.style.translate = `${m.x.toFixed(1)}px ${m.y.toFixed(1)}px`;
+      }
+    };
+    loop();
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  const texts = [
+    ...GROUP_NAMES.map((name, g) => [name, `${count.format(GROUPS[g].n)} trades`, GROUP_SHORT[g]]),
+    ...RESULTS.map((r) => [r.says, '', r.says]),
+  ];
+  return (
+    <div className="marks" aria-hidden="true">
+      {texts.map(([name, n, short], k) => (
+        <p key={k} ref={(el) => void (refs.current[k] = el)} className={`mark${k >= 4 ? ' tray' : ''}${k === 4 ? ' red' : ''}`}>
+          <b className="mark-long">{name}</b>
+          <b className="mark-short">{short}</b>
+          {n && <span>{n}</span>}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+/** Your threshold: flag every trade that comes apart within this many cuts, and see how it scores on the simulated day. */
+function Threshold() {
+  const [t, setT] = useState(story.threshold.goal);
+  const { flagged, caught, wrong } = score(t);
+  const set = (v: number) => ((story.threshold.goal = v), setT(v));
+  return (
+    <div className="threshold">
+      <label htmlFor="threshold">
+        Flag a trade if it is alone within <output htmlFor="threshold">{cutsOf(t)}</output> cuts
+      </label>
+      <input id="threshold" type="range" min={3.2} max={9} step={0.1} value={t} onChange={(e) => set(Number(e.target.value))} />
+      <p className="threshold-score" aria-live="polite">
+        {`${flagged} flagged. ${caught} of the ${PLANTED_TOTAL} planted unusual trades caught, ${wrong} false ${wrong === 1 ? 'alarm' : 'alarms'}.`}
+      </p>
+      <p className="hint">The simulated day hides {PLANTED_TOTAL} unusual trades among {count.format(N)}, so any threshold can be scored.</p>
     </div>
   );
 }
