@@ -110,84 +110,8 @@ def splitflap():
 import ranger
 
 
-# ---------------------------------------------------------------- Formula Slug
-def loft(name, sections, mat, sides=20, power=2.6, level=2):
-    """sections: (y, half width, z low, z high)."""
-    v, f = [], []
-    for y, hw, lo, hi in sections:
-        for k in range(sides):
-            a = 2 * math.pi * k / sides
-            c, s = math.cos(a), math.sin(a)
-            v.append((math.copysign(abs(c) ** (2 / power), c) * hw, y, (lo + hi) / 2 + math.copysign(abs(s) ** (2 / power), s) * (hi - lo) / 2))
-    n = len(sections)
-    for i in range(n - 1):
-        f += [(i * sides + k, i * sides + (k + 1) % sides, (i + 1) * sides + (k + 1) % sides, (i + 1) * sides + k) for k in range(sides)]
-    f += [tuple(reversed(range(sides))), tuple(range((n - 1) * sides, n * sides))]
-    o = mesh(name, v, f, mat)
-    m = o.modifiers.new("s", "SUBSURF")
-    m.levels = m.render_levels = max(1, level - LITE)
-    for p in o.data.polygons:
-        p.use_smooth = True
-    return o
-
-
-def lathe(name, profile, at, mat, sides=56):
-    """Spin (x, radius) pairs around the x axis."""
-    sides = 28 if LITE else sides
-    v, f, n = [], [], len(profile)
-    for i in range(sides):
-        a = 2 * math.pi * i / sides
-        v += [(at[0] + x, at[1] + r * math.cos(a), at[2] + r * math.sin(a)) for x, r in profile]
-    for i in range(sides):
-        j = (i + 1) % sides
-        f += [(i * n + k, i * n + k + 1, j * n + k + 1, j * n + k) for k in range(n - 1)]
-    o = mesh(name, v, f, mat)
-    for p in o.data.polygons:
-        p.use_smooth = True
-    return o
-
-
-def car():
-    blue = material("paint", (0.008, 0.035, 0.13), 0.24, 0.0, Coat_Weight=1.0, Coat_Roughness=0.05)
-    gold = material("gold_paint", (0.62, 0.36, 0.03), 0.32)
-    carbon = material("carbon", (0.016, 0.017, 0.019), 0.35, 0.1)
-    tyre = material("tyre", (0.017, 0.017, 0.018), 0.82)
-    rim = material("rim", (0.3, 0.31, 0.33), 0.3, 1.0)
-    parts = [
-        loft("body", [(-0.7, 0.03, 0.12, 0.16), (-0.66, 0.055, 0.1, 0.18), (-0.45, 0.085, 0.085, 0.23), (-0.2, 0.115, 0.07, 0.285), (0.0, 0.135, 0.065, 0.285), (0.2, 0.135, 0.065, 0.27), (0.36, 0.12, 0.075, 0.31), (0.52, 0.075, 0.09, 0.25), (0.62, 0.05, 0.11, 0.19)], blue),
-        loft("cockpit", [(-0.14, 0.03, 0.26, 0.286), (-0.08, 0.075, 0.2, 0.296), (0.08, 0.092, 0.18, 0.292), (0.2, 0.08, 0.18, 0.285), (0.25, 0.05, 0.2, 0.28)], carbon),
-        loft("head", [(0.2, 0.035, 0.24, 0.33), (0.25, 0.055, 0.23, 0.375), (0.32, 0.05, 0.22, 0.37), (0.4, 0.02, 0.24, 0.31)], blue),
-        box("floor", (0.42, 0.72, 0.012), (0, 0.1, 0.055), carbon, 0.004),
-        box("stripe", (0.028, 0.2, 0.003), (0, -0.42, 0.234), gold, rot=(math.radians(13), 0, 0)),
-    ]
-    for s in (-1, 1):
-        parts.append(loft("pod", [(0.02, 0.03, 0.08, 0.17), (0.06, 0.06, 0.068, 0.2), (0.25, 0.066, 0.066, 0.195), (0.42, 0.045, 0.07, 0.15), (0.48, 0.02, 0.08, 0.11)], blue))
-        parts[-1].location.x = s * 0.185
-        parts.append(box("inlet", (0.085, 0.006, 0.09), (s * 0.185, 0.022, 0.128), carbon, 0.002))
-        for y, r in ((-0.44, 0.118), (0.44, 0.122)):
-            x, w = s * 0.335, 0.095
-            parts.append(lathe("tyre", [(-w / 2, r * 0.62), (-w / 2, r * 0.9), (-w * 0.42, r * 0.975), (-w * 0.3, r), (w * 0.3, r), (w * 0.42, r * 0.975), (w / 2, r * 0.9), (w / 2, r * 0.62)], (x, y, r), tyre))
-            parts.append(lathe("rim", [(-w * 0.46, r * 0.64), (-w * 0.4, r * 0.58), (w * 0.4, r * 0.58), (w * 0.46, r * 0.64)], (x, y, r), rim))
-            parts.append(cyl("hub", r * 0.17, w * 0.9, (x, y, r), gold, "x", 24, 0.003))
-            for k in range(5):
-                a = 2 * math.pi * k / 5 + 0.3
-                parts.append(box("spoke", (0.014, r * 0.5, 0.016), (x + s * w * 0.34, y + r * 0.36 * math.cos(a), r + r * 0.36 * math.sin(a)), rim, 0.003, (a, 0, 0)))
-            inner = 0.075 if y < 0 else 0.07
-            for dy in (-0.09, 0.09):
-                for z0, z1 in ((0.115, 0.085), (0.19, 0.165)):
-                    parts.append(tube("arm", [(s * inner, y + dy, z0), (s * 0.3, y + dy * 0.12, z1)], 0.0055, carbon))
-            parts.append(tube("rod", [(s * inner, y + 0.02, 0.21), (s * 0.29, y, 0.09)], 0.005, STEEL()))
-        parts += [box("endplate_f", (0.008, 0.2, 0.09), (s * 0.375, -0.655, 0.075), blue, 0.003), box("endplate_r", (0.008, 0.25, 0.23), (s * 0.255, 0.6, 0.33), blue, 0.003),
-                  box("strut", (0.01, 0.07, 0.16), (s * 0.06, 0.585, 0.25), carbon, 0.002)]
-    for dy, dz, tilt, c in ((-0.05, 0.045, -4, 0.13), (0.045, 0.075, -20, 0.075)):
-        parts.append(box("wing_f", (0.75, c, 0.009), (0, -0.66 + dy, dz), carbon if dy < 0 else gold, 0.003, (math.radians(tilt) * -1, 0, 0)))
-    for dy, dz, tilt, c in ((-0.04, 0.345, 8, 0.15), (0.075, 0.4, 32, 0.08)):
-        parts.append(box("wing_r", (0.51, c, 0.01), (0, 0.6 + dy, dz), carbon if dy < 0 else gold, 0.003, (math.radians(tilt), 0, 0)))
-    hoop = [(0.115 * math.cos(a), 0.215, 0.2 + 0.235 * math.sin(a) ** 0.8) for a in [math.pi * k / 20 for k in range(21)]]
-    parts.append(tube("hoop", hoop, 0.009, STEEL()))
-    parts.append(tube("hoop2", [(0.09 * math.cos(a), -0.1, 0.24 + 0.09 * math.sin(a)) for a in [math.pi * k / 16 for k in range(17)]], 0.007, STEEL()))
-    parts += [cyl("sensor", 0.03, 0.045, (0, 0.215, 0.462), carbon, "z", 32, 0.004), cyl("sensor_band", 0.0305, 0.016, (0, 0.215, 0.462), STEEL(), "z", 32)]
-    return join(parts, "car")
+# ---------------------------------------------------------------- Formula Slug: car #96 is built in fs96.py
+import fs96
 
 
 # ---------------------------------------------------------------- AI research
@@ -279,7 +203,7 @@ SHOW = {
     "scanner": (scanner, 0.62, -22, 52, 0, 0.88, (0.7, 0.8, 1.0), 0.8, (0.9, 0.9)),
     "haggler": (splitflap, 0, 0, 0, -13, 0.95, (1.0, 0.36, 0.12), 1.0, None),
     "vex": (ranger.site, 0, 0, 0, -22, 0.85, (0.55, 0.8, 0.16), 0.9, None),
-    "formula-slug": (car, 0.56, -34, 33, 0, 1.12, (0.05, 0.2, 1.0), 1.7, (0.2, 0.8)),
+    "formula-slug": (fs96.car, 0.56, -34, 33, 0, 1.12, (0.05, 0.2, 1.0), 1.7, (0.2, 0.8)),
     "ai-research": (cast_glass, 0, 0, 0, 20, 1, (0.12, 0.72, 0.85), 1.0, None),
     "usaco": (maze, 0, 0, 0, -34, 1.02, (1.0, 0.6, 0.14), 1.0, None),
 }
