@@ -12,6 +12,7 @@ __pycache__/
 # Reference screenshots, not site files
 assets/ranger2-ref/
 assets/formula-slug-ref/
+assets/vex-ref/
 
 # Blender backups and caches
 *.blend[0-9]*
