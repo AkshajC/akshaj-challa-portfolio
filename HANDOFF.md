@@ -1,6 +1,6 @@
 # Handoff: `main`
 
-`main` now holds two merged branches: `scanner-revamp` (e61c507) and `formula-slug-96`. Each has its own section below. Push to origin only after the owner confirms.
+`main` holds three merged branches: `scanner-revamp` (e61c507), `formula-slug-96`, and `t3/formula-slug-driverless-sim`, the Formula Slug world. Each has its own section below. Push to origin only after the owner confirms.
 
 ## Scanner: `scanner-revamp` (merged)
 
@@ -104,8 +104,41 @@ It replaces the placeholder car in the gallery's Formula Slug alcove with a mode
 - The owner approved the alcove and the web model. `formula-slug-96` was merged into `main` after `scanner-revamp`. `npm run build` was run on the merged `main`, and `gallery-wide.webp` and `gallery-tall.webp` were recaptured there.
 
 ### Open issues
-- **Page lighting on `/formula-slug`:** the studio light washes out the tops of the wings and tyres, which look pale grey. The model isn't the cause: the earlier car looks the same. Fix it when building the Formula Slug world.
+- **Page lighting on `/formula-slug`:** fixed by the Formula Slug world (below): a world with its own view turns the studio spotlight off and lights itself.
 - **No driver yet.**
 
 ### Exact next step
 Push `main` only after the owner confirms. Before pushing, check that every commit in `git log origin/main..main` is by Akshaj Challa with the noreply email and has no Co-Authored or Claude lines.
+
+## Formula Slug world: `t3/formula-slug-driverless-sim` (merged)
+
+### What this branch is for
+`/formula-slug` becomes a world: a simulated Formula Student driverless run with car #96. Lap 1 maps an invented, cone-lined track with EKF-SLAM; laps 2 to 4 race a minimum-curvature line through that map with Stanley steering, faster each lap. It is written for a non-technical reader first: one headline, a timed walkthrough of ten short plain lines tied to moments in the run (back, next, pause and a dot per line; with reduced motion nothing plays and Next steps through), three big numbers, and everything technical, including why EKF-SLAM and Stanley, behind "Show the math". There is no write-up below the scene; the real project is one line with a Details toggle. It is my own simulation, labelled as such on the page; nothing comes from the team's software or data.
+
+### Files
+- `src/worlds/formula-slug/sim.ts`: the whole simulation, pure TypeScript with no imports. Track (turtle-drawn: start straight, fast sweeper, hairpin, right-hander, slalom), kinematic bicycle car with a grip limit, noisy odometry with an unmodelled gyro bias, range-bearing cone detector, EKF-SLAM with Mahalanobis gating, local midline planner for lap 1, minimum-curvature racing line, speed profile, Stanley steering, PI speed loop with anti-windup.
+- `scripts/fs-sim-check.ts`: `node scripts/fs-sim-check.ts [seed]`. Fails unless the run finishes, touches no cone, makes no wrong match, closes the loop, keeps the true pose inside the 95% ellipse at least 90% of the time, and gets faster every racing lap. Seed 96 (the page's) and seeds 1 to 8 all pass.
+- `drive.ts`: state shared by the scene and the page (the run, play/pause, run speed, follow camera, the world's view), and `seek(t)`: forward runs on, back replays the seeded run from zero (at most about 0.25 s).
+- `Scene.tsx`: the 1:8 model on the floor at x = 12 (right of the wall, out of the gallery camera's sight), real cones, car #96 (a copy of `nodes.fs96`), outlines on render layer 5 so the floor's reflection leaves them out, its own shadowed light, and the overview and chase cameras.
+- `index.tsx`: headline, the walkthrough (`BEATS`: each line's start in the run and its words), the panel, the math and the real-project line. Styles are the `.fs-*` block in `global.css`.
+
+### World camera hook (for the Robotics and USACO worlds)
+`src/gallery/state.ts` exports `views: Record<string, WorldView>` with `WorldView = { pos: Vector3; quat: Quaternion; fov: number }`. To give a world its own camera:
+1. Register once at module load: `views['vex'] = myView`. The scanner does this in `story.ts`, Formula Slug in `drive.ts`.
+2. Write `pos`, `quat` (e.g. `quat.setFromRotationMatrix(new Matrix4().lookAt(pos, target, up))`) and `fov` every frame in a `useFrame` with priority below -2, so it runs before the rig.
+3. Mount the world's 3D component in `Stage.tsx` (next to `<Story>` and `<Drive>`), and show it only while `motion.subject` is the world's index and `motion.t` is near 1.
+4. Add the slug to `worlds` in `App.tsx`, and to `COLUMN` if the world writes its own column beside the scene.
+
+The gallery then does the rest. `Rig.tsx` blends from the gallery camera to the view as the journey runs (`field = t`), on the way in and on the way back. `Exhibits.tsx` turns the alcove spotlight down to 0 for that world (so it must bring its own light) and hides the flown object once `t > 0.98`. On tall screens the rig still zooms out by half and shifts the picture up, so a world frames its tall-screen shots with that in mind (see the `tall` branches in `formula-slug/Scene.tsx`).
+
+### Checks so far
+- `node scripts/fs-sim-check.ts` passes on seeds 96 and 1 to 8. Seed 96: laps 35.0, 17.0, 14.7, 13.5 s; 82 of 82 cones mapped; 0 hits; 0 wrong matches; loop closure moves the pose 0.36 m and cones up to 0.53 m.
+- `astro check`: 0 errors, 0 warnings.
+- Screenshots at 1440 x 900 and iPhone 15 size: default view, math open, loop closure, lap 3 chase, finished, phone default and phone chase; then the walkthrough at lines 3, 5 and 8, math open, Details open, and the phone.
+- Walkthrough controls checked in the browser: next, back (rewinds), a dot to the end (Replay appears, Next disables) and back to line 1; with reduced motion the run stays paused and Next steps through.
+
+### What's left
+- The owner approved the walkthrough and the page's claims, and confirmed the role: the autonomous subteam of the software team at Formula Slug (FSAE). The branch was merged into `main`; push only after the owner says to.
+- Frame-rate check on AC power with Low Power Mode off, as for the scanner.
+- The loop-closure correction lines are drawn to true scale and are only a few pixels long in the overview. The sweeping ring and the shrinking outlines carry the moment. Don't exaggerate them without asking.
+- The web model of #96 is one joined mesh, so its wheels don't turn or steer.

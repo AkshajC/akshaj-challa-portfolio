@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { Quaternion, Vector3 } from 'three';
+import { views } from '../../gallery/state';
 import { CHAIN, cuts, FEATURES, heightOf, rows, strikeX } from './layout';
 
 /**
@@ -28,6 +29,8 @@ export const story = {
   /** Where each quiet label in the scene sits on screen, and how clearly it shows. Written by the scene, read by the page. */
   marks: [] as { x: number; y: number; show: number }[],
 };
+
+views.scanner = story.view;
 
 export const smooth = (a: number, b: number, v: number) => {
   const t = Math.min(1, Math.max(0, (v - a) / (b - a)));

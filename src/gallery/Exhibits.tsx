@@ -5,7 +5,7 @@ import { exhibits } from '../content/exhibits';
 import { Pins } from '../worlds/scanner/Pins';
 import { BEHIND, castGlass } from './glass';
 import poses from './poses.json';
-import { get, isTall, motion, pace, step, tileX } from './state';
+import { get, isTall, motion, pace, step, tileX, views } from './state';
 import { LIGHT, noise } from './stone';
 
 const { degToRad, lerp, smoothstep } = MathUtils;
@@ -179,8 +179,9 @@ function Exhibit({ index, source, block, stand, env, studio, onGlass }: { index:
     g.children[0].rotation.y = heading + spin.angle * over;
     // Wheels turn with the ground covered, so the motion runs the same backwards. Dragging it round on its page does not.
     if (drives) roll(drive, (g.position.z + poses.depth + pose.into) / (pose.scale * g.scale.x), heading - degToRad(pose.turn));
-    // The scanner's tray drops out of sight once its pins have flown; the pins still follow where it is.
-    g.visible = (mine && !(isScanner && t > 0.98)) || motion.t < 0.97;
+    // A world with its own view takes over once the object lands: the scanner's tray drops out of sight once its pins have
+    // flown (the pins still follow where it is), and car #96 hands over to the copy that drives its track.
+    g.visible = (mine && !(views[exhibits[index].slug] && t > 0.98)) || motion.t < 0.97;
     if (holder) holder.visible = motion.t < 0.97;
 
     const others = Math.pow(1 - Math.min(1, motion.t), 1.6);
@@ -244,7 +245,8 @@ function Lamp() {
     l.target.position.set(x, lerp(0.3, 0.8, t), z - 0.05 * (1 - t));
     l.target.updateMatrixWorld();
     if (at.current === want) {
-      const goal = lerp(Math.max(0, motion.weight[want] - 0.42) * 26, at.current === 0 ? 0 : 200, t);
+      // A world with its own view brings its own light.
+      const goal = lerp(Math.max(0, motion.weight[want] - 0.42) * 26, views[exhibits[at.current].slug] ? 0 : 200, t);
       l.intensity += (goal - l.intensity) * (1 - Math.exp(-step(delta) * 14));
     }
   });

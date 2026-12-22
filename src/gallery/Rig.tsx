@@ -1,16 +1,16 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
 import { MathUtils, type PerspectiveCamera, Quaternion, Vector3 } from 'three';
-import { story } from '../worlds/scanner/story';
+import { exhibits } from '../content/exhibits';
 import poses from './poses.json';
-import { get, isTall, motion, PANEL, span, spring, step, tileX, worldZoom } from './state';
+import { get, isTall, motion, PANEL, span, spring, step, tileX, views, worldZoom } from './state';
 
 export const DISTANCE = 16; // inside a world
 export const NEAR = 9.5; // in the gallery: close enough for the alcoves to look deep
 /** How far the camera leans with the pointer, in metres: about 3 degrees sideways and 1 up and down. */
 const LEAN = [0.5, 0.15];
 const FLOOR_LINE = 0.7; // how far down the screen the wall meets the floor
-/** The scanner's story sets its own camera, chapter by chapter. The rig blends toward it on the way in. */
+/** A world with its own view (see `views` in state.ts) sets its own camera. The rig blends toward it on the way in. */
 const [flat, there] = [new Quaternion(), new Vector3()];
 
 const approach = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
@@ -100,7 +100,9 @@ export function Rig() {
     const galleryFov = MathUtils.radToDeg(2 * Math.atan(across / (2 * cam.aspect * distance)));
     const high = across / cam.aspect;
     const galleryY = poses.floor + (FLOOR_LINE - 0.5) * high;
-    const field = open === 'scanner' || (!open && poses.poses && m.subject === 0) ? t : 0;
+    // The open world's own view, or on the way back, the view of the world being left.
+    const view = views[open ?? exhibits[m.subject].slug];
+    const field = view ? t : 0;
     // The camera leans after the pointer on a spring, never snapping to it.
     const leans = !(m.still || tall || !m.pointer.active);
     for (let k = 0; k < 2; k++) {
@@ -116,10 +118,10 @@ export function Rig() {
     const leanY = m.lean[1] * (1 - t);
 
     cam.zoom = MathUtils.lerp(1, worldZoom(size.width, size.height), field);
-    cam.fov = MathUtils.lerp(galleryFov, story.view.fov, field);
+    cam.fov = MathUtils.lerp(galleryFov, view?.fov ?? galleryFov, field);
     there.set(m.x + leanX, galleryY + leanY, distance);
-    cam.position.lerpVectors(there, story.view.pos, field);
-    cam.quaternion.slerpQuaternions(flat, story.view.quat, field);
+    cam.position.lerpVectors(there, view?.pos ?? there, field);
+    cam.quaternion.slerpQuaternions(flat, view?.quat ?? flat, field);
 
     // Slide the picture out from behind the write-up.
     const dx = tall ? 0 : (-Math.min(PANEL, size.width * 0.4) / 2) * t;
