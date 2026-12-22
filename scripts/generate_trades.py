@@ -5,12 +5,13 @@
 """Simulate one day of options trades, then score them with the method the site
 describes. Run: uv run scripts/generate_trades.py
 
-The trades are invented. The isolation forest, its scores and its cuts are real.
+The trades are invented. The isolation forest, its scores, its cuts and the k-means groups are real.
 """
 import json
 from pathlib import Path
 
 import numpy as np
+from sklearn.cluster import KMeans
 from sklearn.ensemble import IsolationForest
 
 rng = np.random.default_rng(11)
@@ -45,6 +46,18 @@ X = np.c_[premium, vol_oi, moneyness]
 forest = IsolationForest(n_estimators=300, random_state=7).fit(X)
 score = -forest.score_samples(X)
 order = np.argsort(-score)
+# The score is 2^(-E[h] / c(n)), so the average number of cuts each trade needs to be alone falls straight out of it.
+n_s = forest.max_samples_
+c_n = 2 * (np.log(n_s - 1) + np.euler_gamma) - 2 * (n_s - 1) / n_s
+depth = -np.log2(score) * c_n
+
+# Ordinary flow falls into a few kinds. K-means finds them on the same scaled features, plus time to expiry.
+F = np.c_[premium, vol_oi, moneyness, np.log1p(days)]
+F = (F - F.mean(0)) / F.std(0)
+groups = KMeans(n_clusters=4, n_init=10, random_state=7).fit(F)
+# Numbered from the smallest trades to the largest, so the numbers mean the same thing on every run.
+by_size = np.argsort([premium[groups.labels_ == k].mean() for k in range(4)])
+cluster = np.argsort(by_size)[groups.labels_]
 
 
 def path(tree, i):
@@ -71,17 +84,22 @@ best = min(
 rank = {int(i): r for r, i in enumerate(order)}
 rows = [
     [round(float(time[i]), 3), round(float(premium[i]), 2), round(float(vol_oi[i]), 2),
-     int(days[i]), round(float(moneyness[i]), 3), int(i >= n)]
+     int(days[i]), round(float(moneyness[i]), 3), int(i >= n), round(float(depth[i]), 1), int(cluster[i])]
     for i in order
 ]
 out = Path(__file__).parent.parent / "src/data/trades.json"
 out.write_text(json.dumps({
-    "columns": ["time", "premium", "volOi", "days", "moneyness", "planted"],
+    "columns": ["time", "premium", "volOi", "days", "moneyness", "planted", "depth", "cluster"],
     "planted": OBVIOUS + SUBTLE,
     "cuts": {"odd": {"row": rank[odd], "steps": path(best, odd)},
-             "plain": {"row": rank[plain], "steps": path(best, plain)}},
+             "plain": {"row": rank[plain], "steps": path(best, plain)},
+             # The same tree's cuts for the next most unusual trades, so more than one can be seen to fall out early.
+             "next": [{"row": r, "steps": path(best, int(order[r]))} for r in (1, 2, 3, 4)]},
     "rows": rows}, separators=(",", ":")))
 hit = np.cumsum([r[5] for r in rows])
 print("caught at k:", {k: int(hit[k - 1]) for k in (10, 20, 26, 40, 60, 100)}, "of", OBVIOUS + SUBTLE)
+print("cuts to be alone: top", np.round(depth[order[:5]], 1), "median", round(float(np.median(depth)), 1))
+print("groups:", [(int(k), int((cluster == k).sum()), round(float(premium[cluster == k].mean()), 2)) for k in range(4)])
+print("next ", [len(path(best, int(order[r]))) for r in (1, 2, 3, 4)])
 print("odd  ", [(NAMES[c["axis"]], c["at"], c["left"]) for c in path(best, odd)])
 print("plain", [(NAMES[c["axis"]], c["at"], c["left"]) for c in path(best, plain)])
