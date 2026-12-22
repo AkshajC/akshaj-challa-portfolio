@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { Camera } from 'three';
+import type { Camera, Quaternion, Vector3 } from 'three';
 import { bySlug } from '../content/exhibits';
 
 /** What the visitor chose. React re-renders on these. */
@@ -63,6 +63,15 @@ export const motion = {
   /** Set by the phone layout, where a native scroller moves the wall. */
   scrollX: null as number | null,
 };
+
+/**
+ * A world that frames its own shots registers a view here under its slug, and writes it every frame before the rig runs
+ * (a useFrame with priority below -2). While that world is open, or flying back from it, the rig blends the camera from
+ * the gallery's toward this view as the journey goes. The gallery also steps aside for it: the alcove's spotlight dims to
+ * nothing and the flown object hides once it lands, so the world brings its own light and, if it wants, its own copy.
+ */
+export interface WorldView { pos: Vector3; quat: Quaternion; fov: number }
+export const views: Record<string, WorldView> = {};
 
 export function go(slug: string | null, push = true) {
   const i = bySlug(slug);
