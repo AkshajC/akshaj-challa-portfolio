@@ -1,41 +1,25 @@
 import { useFrame, useThree } from '@react-three/fiber';
-import { useEffect, useMemo, useRef } from 'react';
+import { useMemo, useRef } from 'react';
 import {
-  BufferAttribute, CylinderGeometry, DynamicDrawUsage, IcosahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, type Mesh,
+  BufferAttribute, CylinderGeometry, IcosahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, type Mesh, MeshDepthMaterial,
   MeshStandardMaterial, type Object3D, type PerspectiveCamera, type Texture, Vector3,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { DISTANCE } from '../../gallery/Rig';
 import poses from '../../gallery/poses.json';
-import { isTall, motion, PANEL, step, tileX } from '../../gallery/state';
-import { BOX, cuts, depth, focal, HANG, headOf, heightOf, N, rows, tray, unit } from './layout';
-import { scanner } from './store';
-
-/** Shared with the tooltip: where the pointer is on the field, and where the red heads are on screen. */
-export const field = {
-  hand: { x: 0, z: 0, inside: false },
-  px: -1,
-  py: -1,
-  ripples: [] as { x: number; z: number; age: number }[],
-  turn: 0.5,
-  drag: 0,
-  tip: new Vector3(),
-  onMove: null as null | ((x: number, y: number, r: number) => void),
-};
+import { get, motion, step } from '../../gallery/state';
+import {
+  CHAIN, DAYS, DEPTH, expiryZ, FLAGGED, headOf, heightOf, lane, MONEYNESS, N, ORIGIN, PREMIUM, RAIL, relief, rows, strikeX, STUD, TIME, tray, VOL_OI,
+} from './layout';
+import { kept, phases, publish, smooth, story, subject } from './story';
 
 /** The trays sit on the tray's top face. Made once, not every frame. */
 const LIFT = new Matrix4().makeTranslation(0, poses.tray[1] - 0.02, 0);
-/** The pins' springs are stiff, so they are worked in steps no longer than this, the same at any frame rate. */
-const TICK = 1 / 120;
-/** Where a red trade's head is on screen, and its radius there. Reused for every trade. */
-const spot = { x: 0, y: 0, r: 0 };
+/** A whole trading day passes along the rail in this many seconds. Pointing at a trade slows it to this share. */
+const [DAY, SLOW] = [70, 0.08];
+/** The relief's plate is this thick; the pins stand on top of it. */
+const PLATE_TOP = 0.035;
 /** Fingers are less exact than a mouse. */
 const coarse = typeof matchMedia === 'undefined' ? null : matchMedia('(pointer: coarse)');
-
-const smooth = (a: number, b: number, v: number) => {
-  const t = Math.min(1, Math.max(0, (v - a) / (b - a)));
-  return t * t * (3 - 2 * t);
-};
 
 /** One geometry holds a thin shaft and a round head. Every trade is an instance of it. */
 function geometry(detail: number) {
@@ -53,253 +37,255 @@ function geometry(detail: number) {
   return g;
 }
 
-const head = /* glsl */ `
-attribute float aPart;
-attribute vec3 aTray, aDay, aSpace;
-attribute vec4 aState;  // bend x, bend z, heat, faded
-attribute float aHead;
+/**
+ * Where every part of every pin goes. The tray, the tape and the chain are three layouts, and the pins travel between them
+ * as the story moves. The same function places pins for the picture and for their shadows.
+ */
+const layout = /* glsl */ `
+attribute float aPart, aHead;
+attribute vec3 aTray, aRiver, aFeat;
+attribute vec4 aChain;
+attribute vec2 aInfo; // rank by how unusual, average cuts to be alone
 uniform mat4 uTray;
-uniform vec3 uField, uCentre;
-uniform float uSpread, uSpace, uTurn, uTarget;
-varying float vHeat, vFade, vFar;
+uniform vec3 uOrigin, uLo, uHi;
+uniform float uSpread, uClock, uChain, uSpace, uRelief, uRed, uAlone, uFocus, uHover, uTime;
+varying float vHeat, vFade, vPart, vField, vLit;
 float ease(float v) { v = clamp(v, 0.0, 1.0); return v * v * (3.0 - 2.0 * v); }
-vec3 along(float s, float h, vec2 bend) {
-  float a = max(length(bend), 1e-4);
-  vec2 dir = bend / a;
-  float side = (1.0 - cos(a * s)) / a * h;
-  return vec3(dir.x * side, sin(a * s) / a * h, dir.y * side);
-}
-`;
+void pin(out vec3 P, out vec3 Nrm) {
+  float id = float(gl_InstanceID);
+  float first = step(id, 0.5);
+  float s = aPart > 0.5 ? 1.0 : position.y;
 
-const body = /* glsl */ `
-float id = float(gl_InstanceID);
-float order = fract(id * 0.618034);
-float m = ease((uSpread - order * 0.35) / 0.65);
-float q = ease((uSpace - order * 0.3) / 0.7);
-float cs = cos(uTurn), sn = sin(uTurn);
-vec3 bead = uCentre + vec3(aSpace.x * cs - aSpace.z * sn, aSpace.y, aSpace.x * sn + aSpace.z * cs);
-float s = aPart > 0.5 ? 1.0 : position.y;
-#define AT(S) mix(mix((uTray * vec4(aTray.x, aTray.z * (S), aTray.y, 1.0)).xyz, uField + vec3(aDay.x, 0.0, aDay.y) + along(S, aDay.z, aState.xy), m) + vec3(0.0, sin(m * 3.14159) * (0.5 + order * 0.7), 0.0), bead, q)
-vec3 here = AT(s);
-vec3 dir = AT(s + 0.04) - AT(s - 0.04);
-dir = length(dir) > 1e-5 ? normalize(dir) : vec3(0.0, 1.0, 0.0);
-vec3 side = normalize(cross(dir, vec3(0.03, 0.02, 1.0)));
-vec3 back = cross(side, dir);
-float first = step(id, 0.5);
-float target = step(abs(id - uTarget), 0.5) * uSpace;
-vHeat = mix(mix(first, aState.z, m), first * target, q);
-vFade = aState.w;
-vec3 offset, turned;
-if (aPart > 0.5) {
-  float r = mix(first * 0.05, aHead * aState.z, m);
-  r = mix(r, 0.019 + 0.055 * target, q);
-  offset = position * r;
-  turned = normal;
-} else {
-  float r = mix(mix(0.0065, 0.011, first), mix(0.0105, 0.0095, aState.z), m) * (1.0 - 0.72 * s * (1.0 - vHeat)) * (1.0 - q);
-  offset = (side * position.x + back * position.z) * r;
-  turned = side * normal.x + back * normal.z;
+  // Out of the tray, in a staggered arc.
+  float order = fract(id * 0.618034);
+  float m = ease((uSpread - order * 0.35) / 0.65);
+
+  // The tape: newest on the right, sliding left as the day goes on. Trades rise out of the rail as they happen.
+  float age = fract(uClock - aRiver.x);
+  float grow = smoothstep(0.0, 0.025, age) * (1.0 - smoothstep(0.965, 1.0, age));
+  vec3 rb = uOrigin + vec3(${(RAIL.length / 2).toFixed(3)} - age * ${RAIL.length.toFixed(3)}, ${RAIL.top.toFixed(3)}, aRiver.y);
+  float sway = sin(uTime * 1.1 + rb.x * 1.7 + aRiver.y * 4.0) * 0.012;
+
+  // The chain: strike across, expiry in depth, standing on the surface. Newer trades lift off the tape first.
+  float c = ease((uChain - (1.0 - age) * 0.3) / 0.7);
+  float flagged = step(aInfo.x, ${FLAGGED - 0.5});
+  float subject = step(aInfo.x, 0.5);
+  float heat = max(flagged * ease(uRed * 1.7 - aInfo.x / ${FLAGGED}.0 * 0.7), subject * uAlone);
+  float lift = heat * 0.5 * clamp(4.0 / aInfo.y, 0.0, 1.25);
+  vec3 cb = uOrigin + vec3(aChain.x, (${PLATE_TOP.toFixed(3)} + aChain.z) * uRelief, aChain.y);
+  float tall = aChain.w * mix(${STUD.toFixed(2)}, 1.0, uSpace) + lift;
+
+  // Whatever the field's layout, the pins fly to it from the tray and back.
+  vec3 arc = vec3(0.0, sin(m * 3.14159) * (0.5 + order * 0.7) + sin(c * 3.14159) * (0.25 + order * 0.5) * m, 0.0);
+  vec3 base = mix((uTray * vec4(aTray.x, 0.0, aTray.y, 1.0)).xyz, mix(rb, cb, c), m) + arc;
+  vec3 top = mix((uTray * vec4(aTray.x, aTray.z, aTray.y, 1.0)).xyz, mix(rb + vec3(sway, aRiver.z * grow, 0.0), cb + vec3(0.0, tall, 0.0), c), m) + arc;
+
+  // Trades the cuts have set aside go dark; the flagged ones stay lit.
+  bvec3 below = lessThan(aFeat, uLo), above = greaterThan(aFeat, uHi);
+  float out_ = (any(below) || any(above)) ? 1.0 : 0.0;
+  vFade = out_ * (1.0 - heat);
+  vHeat = mix(first, heat, m);
+  vPart = aPart;
+  vField = m;
+  float hover = step(abs(id - uHover), 0.5);
+  vLit = hover;
+
+  float show = mix(1.0, mix(grow, 1.0, c), m);
+  vec3 dir = top - base;
+  float len = length(dir);
+  dir = len > 1e-5 ? dir / len : vec3(0.0, 1.0, 0.0);
+  vec3 side = normalize(cross(dir, vec3(0.03, 0.02, 1.0)));
+  vec3 back = cross(side, dir);
+  if (aPart > 0.5) {
+    float field = mix(0.012 + aHead * 0.18, 0.016 + aHead * 0.42, heat) * (1.0 - 0.35 * vFade) + subject * uFocus * 0.03 + hover * 0.012;
+    float r = mix(first * 0.05, field, m) * show;
+    P = top + position * r;
+    Nrm = normal;
+  } else {
+    float trayR = mix(0.0065, 0.011, first) * (1.0 - 0.72 * s * (1.0 - first));
+    float fieldR = mix(0.0062, 0.0095, heat) * (1.0 - 0.45 * s * (1.0 - heat));
+    float r = mix(trayR, fieldR, m) * show;
+    P = base + dir * len * s + (side * position.x + back * position.z) * r;
+    Nrm = side * normal.x + back * normal.z;
+  }
 }
-vec3 objectNormal = turned;
 `;
 
 export function Pins({ trayRef, env }: { trayRef: React.RefObject<Object3D | null>; env: Texture }) {
   const { size, camera } = useThree();
   const mesh = useRef<Mesh>(null);
-  const x0 = tileX(0);
 
-  const { geo, day, state, velocity, heads } = useMemo(() => {
+  const { geo, river, chain } = useMemo(() => {
     const geo = geometry(matchMedia('(max-width: 900px)').matches ? 1 : 2);
-    const [trayA, day, space, heads] = [new Float32Array(N * 3), new Float32Array(N * 3), new Float32Array(N * 3), new Float32Array(N)];
+    const [trayA, river, feat, heads] = [new Float32Array(N * 3), new Float32Array(N * 3), new Float32Array(N * 3), new Float32Array(N)];
+    const [chain, info] = [new Float32Array(N * 4), new Float32Array(N * 2)];
     for (let i = 0; i < N; i++) {
+      const r = rows[i];
       const p = tray(i);
       trayA.set([p.x, p.z, p.h], i * 3);
-      day.set([0, DISTANCE - depth(i), heightOf(rows[i][1])], i * 3);
-      space.set([unit(1, rows[i][2]) * BOX[0], unit(0, rows[i][1]) * BOX[1], unit(2, rows[i][4]) * BOX[2]], i * 3);
-      heads[i] = headOf(rows[i][1]);
+      river.set([r[TIME], lane(i), heightOf(r[PREMIUM]) * RAIL.scale], i * 3);
+      // Trades at the same strike and expiry would stand inside each other, so each is nudged a little, the same way every time.
+      const x = strikeX(r[MONEYNESS]) + (((i * 0.7548777 + 0.2) % 1) - 0.5) * 0.05;
+      const z = Math.min(CHAIN.z[1], Math.max(CHAIN.z[0], expiryZ(r[DAYS]) + (((i * 0.5698403 + 0.6) % 1) - 0.5) * 0.07));
+      chain.set([x, z, relief.height(x, z), heightOf(r[PREMIUM])], i * 4);
+      feat.set([r[PREMIUM], r[VOL_OI], r[MONEYNESS]], i * 3);
+      info.set([i, r[DEPTH]], i * 2);
+      heads[i] = headOf(r[PREMIUM]);
     }
-    const state = new Float32Array(N * 4);
     geo.setAttribute('aTray', new InstancedBufferAttribute(trayA, 3));
-    geo.setAttribute('aDay', new InstancedBufferAttribute(day, 3));
-    geo.setAttribute('aSpace', new InstancedBufferAttribute(space, 3));
+    geo.setAttribute('aRiver', new InstancedBufferAttribute(river, 3));
+    geo.setAttribute('aChain', new InstancedBufferAttribute(chain, 4));
+    geo.setAttribute('aFeat', new InstancedBufferAttribute(feat, 3));
+    geo.setAttribute('aInfo', new InstancedBufferAttribute(info, 2));
     geo.setAttribute('aHead', new InstancedBufferAttribute(heads, 1));
-    geo.setAttribute('aState', new InstancedBufferAttribute(state, 4).setUsage(DynamicDrawUsage));
-    return { geo, day, state, velocity: new Float32Array(N * 2), heads };
+    return { geo, river, chain };
   }, []);
 
   const uniforms = useMemo(
     () => ({
       uTray: { value: new Matrix4() },
-      uField: { value: new Vector3(x0, poses.floor, 0) },
-      uCentre: { value: new Vector3(x0, poses.floor + HANG[0], HANG[1]) },
+      uOrigin: { value: new Vector3(...ORIGIN) },
+      uLo: { value: new Vector3(-99, -99, -99) },
+      uHi: { value: new Vector3(99, 99, 99) },
       uSpread: { value: 0 },
+      uClock: { value: story.clock },
+      uChain: { value: 0 },
       uSpace: { value: 0 },
-      uTurn: { value: 0.5 },
-      uTarget: { value: 0 },
+      uRelief: { value: 1 },
+      uRed: { value: 0 },
+      uAlone: { value: 0 },
+      uFocus: { value: 0 },
+      uHover: { value: -1 },
+      uTime: { value: 0 },
       uLight: { value: 1 },
     }),
-    [x0],
+    [],
   );
 
-  const material = useMemo(() => {
+  const [material, depth] = useMemo(() => {
     const m = new MeshStandardMaterial({ color: '#a9abb0', metalness: 1, roughness: 0.32, envMap: env });
     m.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, uniforms);
       shader.vertexShader = shader.vertexShader
-        .replace('#include <common>', `#include <common>\n${head}`)
-        .replace('#include <beginnormal_vertex>', body)
-        .replace('#include <begin_vertex>', 'vec3 transformed = here + offset; vFar = m * (1.0 - q) * smoothstep(3.6, 11.0, -(viewMatrix * vec4(transformed, 1.0)).z);');
+        .replace('#include <common>', `#include <common>\n${layout}`)
+        .replace('#include <beginnormal_vertex>', 'vec3 pinP, pinN;\npin(pinP, pinN);\nvec3 objectNormal = pinN;')
+        .replace('#include <begin_vertex>', 'vec3 transformed = pinP;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uLight;\nvarying float vHeat, vFade, vFar;')
-        .replace('#include <color_fragment>', '#include <color_fragment>\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.028, 0.01), vHeat);')
+        .replace('#include <common>', '#include <common>\nuniform float uLight;\nvarying float vHeat, vFade, vPart, vField, vLit;')
+        .replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+// In the alcove the pins keep their old finish; out in the world they are a little brighter steel.
+diffuseColor.rgb *= mix(vec3(1.0), vec3(1.06, 1.075, 1.08), vField);
+diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.8, 0.028, 0.01), vec3(0.3, 0.014, 0.008), vField * (1.0 - vPart)), vHeat);
+diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.92, 0.84), vLit * (1.0 - vHeat));`,
+        )
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * (1.0 - vHeat);')
+        // Polished heads on brushed shafts.
+        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, mix(0.29, 0.13, vPart) + vHeat * 0.12, vField);')
         .replace(
           '#include <opaque_fragment>',
-          'outgoingLight += diffuseColor.rgb * vHeat * 0.22;\noutgoingLight *= uLight * (1.0 - 0.94 * vFade) * mix(1.12, 0.1, vFar);\n#include <opaque_fragment>',
+          `// Red heads glow hot enough to bloom; red shafts and the tray's one red pin only warm a little.
+// A red head glows deep red, with a small core hot enough to bloom.
+float core = pow(clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.0), 28.0);
+vec3 glow = vec3(1.0, 0.03, 0.008) * mix(0.12, 1.6 + 22.0 * core, vPart);
+outgoingLight += mix(diffuseColor.rgb * 0.22, glow, vField) * vHeat;
+outgoingLight *= uLight * (1.0 - 0.9 * vFade) * mix(1.12, 1.0, vField);
+#include <opaque_fragment>`,
         );
     };
-    return m;
+    m.customProgramCacheKey = () => 'scanner-pins';
+    const d = new MeshDepthMaterial();
+    d.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = shader.vertexShader
+        .replace('#include <common>', `#include <common>\n${layout}`)
+        .replace('#include <begin_vertex>', 'vec3 pinP, pinN;\npin(pinP, pinN);\nvec3 transformed = pinP;');
+    };
+    d.customProgramCacheKey = () => 'scanner-pins-depth';
+    return [m, d];
   }, [env, uniforms]);
 
-  // Left to right is always the full trading day, fanned out to fit the view.
-  useEffect(() => {
-    const free = isTall(size.width, size.height) ? size.width : size.width - Math.min(PANEL, size.width * 0.4);
-    for (let i = 0; i < N; i++) day[i * 3] = (rows[i][0] * 2 - 1) * ((depth(i) * (free / size.height)) / focal(size.width, size.height)) * 0.98;
-    geo.attributes.aDay.needsUpdate = true;
-  }, [size, geo, day]);
-
-  const clock = useRef({ time: 0, x: 0, z: 0, strength: 0, space: 0 });
+  const work = useMemo(() => ({ lo: [0, 0, 0], hi: [0, 0, 0], at: new Vector3(), slow: 0, frames: 0 }), []);
 
   useFrame((_, delta) => {
-    const s = scanner.get();
-    const c = clock.current;
     const dt = step(delta);
     const near = motion.subject === 0;
+    const open = get().open === 'scanner';
     const spread = near ? smooth(0.12, 1, motion.t) : 0;
-    const wantSpace = s.step === 'cuts' && spread > 0.6 ? 1 : 0;
-    c.space = motion.still ? wantSpace : c.space + (wantSpace - c.space) * (1 - Math.exp(-dt * 3.4));
-    if (Math.abs(wantSpace - c.space) < 0.001) c.space = wantSpace;
+    const ph = phases(story.shown);
 
     // The pins stay in the dark with the rest of the wall while another exhibit is open.
     uniforms.uLight.value = near ? 1 : Math.pow(1 - Math.min(1, motion.t), 1.6);
-    if (mesh.current) mesh.current.visible = near || motion.t < 0.97;
+    if (mesh.current) {
+      mesh.current.visible = near || motion.t < 0.97;
+      // Shadows only in the scanner's own world: in the alcove they are baked.
+      mesh.current.castShadow = near && motion.t > 0.5;
+    }
 
     trayRef.current?.updateWorldMatrix(true, false);
     if (trayRef.current) uniforms.uTray.value.copy(trayRef.current.matrixWorld);
     uniforms.uTray.value.multiply(LIFT);
     uniforms.uSpread.value = spread;
-    uniforms.uSpace.value = c.space;
-    uniforms.uTarget.value = cuts[s.subject].row;
-    if (!motion.still && !s.paused && !field.drag) field.turn += dt * 0.12;
-    uniforms.uTurn.value = field.turn;
-    material.envMapIntensity = 0.25 + motion.weight[0] * 1.7 * (1 - spread) + spread * 2.5;
+    uniforms.uChain.value = ph.chain;
+    uniforms.uSpace.value = ph.space;
+    uniforms.uRelief.value = Math.max(0.02, smooth(0.15, 1, ph.chain)) * (1 - 0.85 * ph.space);
+    uniforms.uRed.value = ph.red;
+    uniforms.uAlone.value = ph.cut.at(-1) ?? 0;
+    uniforms.uFocus.value = ph.space * (1 - ph.red);
+    const { lo, hi } = kept(ph.cut, work.lo, work.hi);
+    // Before the cuts nothing is set aside.
+    const cutting = ph.space > 0.5;
+    uniforms.uLo.value.set(cutting ? lo[0] : -99, cutting ? lo[1] : -99, cutting ? lo[2] : -99);
+    uniforms.uHi.value.set(cutting ? hi[0] : 99, cutting ? hi[1] : 99, cutting ? hi[2] : 99);
+    if (!motion.still) uniforms.uTime.value += dt;
+    material.envMapIntensity = 0.25 + motion.weight[0] * 1.7 * (1 - spread) + spread * 2.2;
 
-    if (spread < 0.02) {
-      if (state[2] !== 0) state.fill(0), velocity.fill(0), (geo.attributes.aState.needsUpdate = true);
-      return;
-    }
+    // The tape runs while it is on screen, slower while a trade is being read.
+    const reading = story.pointer.inside && ph.chain < 0.5 && uniforms.uHover.value >= 0;
+    work.slow += ((reading ? 1 : 0) - work.slow) * (1 - Math.exp(-dt * 6));
+    if (!motion.still && open && ph.chain < 1) story.clock = (story.clock + (dt / DAY) * (1 - work.slow * (1 - SLOW))) % 1;
+    uniforms.uClock.value = story.clock;
 
-    // ---- springs: wind, the hand passing through, and ripples from a press
-    const calm = motion.still || s.paused;
-    if (!calm) c.time += dt;
-    const h = field.hand;
-    if (c.strength < 0.02) [c.x, c.z] = [h.x, h.z];
-    const follow = 1 - Math.exp(-dt * 16);
-    const vx = ((h.x - c.x) * follow) / dt;
-    const vz = ((h.z - c.z) * follow) / dt;
-    c.x += vx * dt;
-    c.z += vz * dt;
-    c.strength += ((h.inside && !motion.still && c.space < 0.1 ? 1 : 0) - c.strength) * (1 - Math.exp(-dt * 7));
-    let kept = 0;
-    for (const r of field.ripples) if ((r.age += dt) < 2) field.ripples[kept++] = r;
-    field.ripples.length = kept;
-
-    const steps = scanner.steps();
-    const warm = motion.still ? 1 : 1 - Math.exp(-dt * 9);
-    const ticks = Math.max(1, Math.ceil(dt / TICK - 1e-6));
-    const tick = dt / ticks;
-    const clampV = (v: number) => Math.max(-1, Math.min(1, v));
-    for (let i = 0; i < N; i++) {
-      const x = day[i * 3];
-      const z = day[i * 3 + 1];
-      const hot = i < s.flagged;
-      if (c.space < 0.98 && !motion.still) {
-        const stiff = hot ? 0.24 : 1;
-        const gust = Math.max(0, Math.sin(c.time * 0.55 - x * 0.5 + z * 0.22)) ** 5;
-        let tx = calm ? 0 : 0.06 * Math.sin(c.time * 1.1 + x * 1.3 + z * 0.9) + gust * 0.3;
-        let tz = calm ? 0 : 0.045 * Math.sin(c.time * 0.8 + x * 0.7 - z * 1.1);
-        const dx = x - c.x;
-        const dz = z - c.z;
-        const d2 = dx * dx + dz * dz;
-        if (c.strength > 0.01 && d2 < 4) {
-          const d = Math.sqrt(d2) + 0.001;
-          const push = Math.exp(-d2 * 1.35) * c.strength;
-          tx += push * ((dx / d) * 1.5 + clampV(vx * 0.17));
-          tz += push * ((dz / d) * 1.5 + clampV(vz * 0.17));
-        }
-        for (const r of field.ripples) {
-          const d = Math.hypot(x - r.x, z - r.z) + 0.001;
-          const ring = Math.exp(-(((d - r.age * 4.6) * 2.2) ** 2)) * Math.exp(-r.age * 1.7) * 2.1;
-          tx += ((x - r.x) / d) * ring;
-          tz += ((z - r.z) / d) * ring;
-        }
-        for (let k = 0; k < 2; k++) {
-          const target = (k ? tz : tx) * stiff;
-          // Short fixed steps keep the spring stable on a slow frame, and the same at 30 and 60 frames a second.
-          for (let n = 0; n < ticks; n++) {
-            velocity[i * 2 + k] += ((target - state[i * 4 + k]) * 95 - velocity[i * 2 + k] * 9.5) * tick;
-            state[i * 4 + k] += velocity[i * 2 + k] * tick;
-          }
-        }
-      }
-      state[i * 4 + 2] += ((hot && spread > 0.7 ? 1 : 0) - state[i * 4 + 2]) * warm;
-
-      // Trades that a cut has thrown away fall dark.
-      let out = 0;
-      if (s.step === 'cuts') {
-        for (let k = 0; k < s.cut && !out; k++) {
-          const cut = steps[k];
-          if (rows[i][[1, 2, 4][cut.axis]] <= cut.at !== cut.keepBelow) out = 1;
-        }
-      }
-      state[i * 4 + 3] += (out - state[i * 4 + 3]) * warm;
-    }
-    geo.attributes.aState.needsUpdate = true;
-
-    // ---- which red trade is under the pointer, and where its card goes
-    if (s.step === 'cuts' || spread < 0.9) return;
+    // ---- which trade is under the pointer, and where its card goes
+    const settledTape = spread > 0.97 && ph.chain < 0.04;
+    const settledCuts = ph.space > 0.97;
+    let best = -1;
     const cam = camera as PerspectiveCamera;
     const place = (i: number) => {
-      const [bx, bz, ht] = [state[i * 4], state[i * 4 + 1], day[i * 3 + 2]];
-      const a = Math.max(Math.hypot(bx, bz), 1e-4);
-      const side = ((1 - Math.cos(a)) / (a * a)) * ht;
-      const v = field.tip.set(x0 + day[i * 3] + bx * side, poses.floor + (Math.sin(a) / a) * ht, day[i * 3 + 1] + bz * side);
-      const r = (heads[i] * focal(size.width, size.height) * size.height) / 2 / depth(i);
-      v.project(cam);
-      spot.x = ((v.x + 1) / 2) * size.width;
-      spot.y = ((1 - v.y) / 2) * size.height;
-      spot.r = r;
-      return spot;
-    };
-    if (!s.byButton) {
-      let best = -1;
-      const reach = coarse?.matches ? 24 : 13;
-      if (field.px >= 0) {
-        let nearest = Infinity;
-        for (let i = 0; i < s.flagged; i++) {
-          const p = place(i);
-          const d = Math.hypot(p.x - field.px, p.y - field.py);
-          if (d < p.r + reach && d < nearest) (best = i), (nearest = d);
-        }
+      const v = work.at;
+      if (settledTape) {
+        const age = (((story.clock - river[i * 3]) % 1) + 1) % 1;
+        if (age < 0.025 || age > 0.965) return null;
+        v.set(ORIGIN[0] + RAIL.length / 2 - age * RAIL.length, ORIGIN[1] + RAIL.top + river[i * 3 + 2], ORIGIN[2] + river[i * 3 + 1]);
+      } else {
+        const heat = i < FLAGGED ? Math.min(1, Math.max(0, ph.red * 1.7 - (i / FLAGGED) * 0.7)) : 0;
+        const lift = heat * 0.5 * Math.min(1.25, 4 / rows[i][DEPTH]);
+        v.set(ORIGIN[0] + chain[i * 4], ORIGIN[1] + (PLATE_TOP + chain[i * 4 + 2]) * uniforms.uRelief.value + chain[i * 4 + 3] + lift, ORIGIN[2] + chain[i * 4 + 1]);
       }
-      if (best !== s.inspected) scanner.set({ inspected: best });
+      const d = v.distanceTo(cam.position);
+      v.project(cam);
+      return { x: ((v.x + 1) / 2) * size.width, y: ((1 - v.y) / 2) * size.height, r: (0.03 / d) * (size.height / 2) / Math.tan((cam.fov * Math.PI) / 360) * cam.zoom };
+    };
+    if (open && story.pointer.inside && (settledTape || settledCuts)) {
+      let nearest = Infinity;
+      const reach = coarse?.matches ? 22 : 12;
+      for (let i = 0; i < N; i++) {
+        // In the cuts, only trades still in play, or flagged, can be picked.
+        if (settledCuts && i >= FLAGGED && i !== subject.row && (rows[i][PREMIUM] < lo[0] || rows[i][PREMIUM] > hi[0] || rows[i][VOL_OI] < lo[1] || rows[i][VOL_OI] > hi[1] || rows[i][MONEYNESS] < lo[2] || rows[i][MONEYNESS] > hi[2])) continue;
+        const p = place(i);
+        if (!p) continue;
+        const d = Math.hypot(p.x - story.pointer.x, p.y - story.pointer.y);
+        if (d < p.r + reach && d < nearest) [best, nearest] = [i, d];
+      }
     }
-    const shown = scanner.get().inspected;
-    if (shown >= 0 && field.onMove) {
-      const p = place(shown);
-      field.onMove(p.x, p.y, p.r);
+    uniforms.uHover.value = best;
+    publish({ hover: best, chapter: settledTape ? 0 : 2 });
+    if (best >= 0 && story.onMove) {
+      const p = place(best)!;
+      story.onMove(p.x, p.y, p.r);
     }
   });
 
-  return <mesh ref={mesh} geometry={geo} material={material} frustumCulled={false} />;
+  return <mesh ref={mesh} geometry={geo} material={material} customDepthMaterial={depth} frustumCulled={false} />;
 }

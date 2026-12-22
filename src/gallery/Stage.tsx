@@ -3,7 +3,7 @@ import { Bloom, EffectComposer } from '@react-three/postprocessing';
 import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react';
 import { Color, type Group, NoToneMapping, type Object3D, PCFShadowMap } from 'three';
 import { studio, surroundings } from './env';
-import { Cuts } from '../worlds/scanner/Cuts';
+import { Story } from '../worlds/scanner/Scene';
 import { Exhibits, type Glass, warm } from './Exhibits';
 import { Finish } from './finish';
 import { Floor } from './Floor';
@@ -38,7 +38,7 @@ function World() {
       <Wall nodes={nodes} stone={stone} air={air} />
       <Exhibits nodes={nodes} env={env} studio={front} onGlass={setGlass} />
       {glass && <Floor hide={nodes['ai-research-glass']} show={glass.stand} skip={air} />}
-      <Cuts />
+      <Story env={front} />
       {glass && <Ready />}
     </>
   );

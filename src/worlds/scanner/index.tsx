@@ -1,97 +1,242 @@
-import { useEffect, useRef } from 'react';
-import { Vector2, Raycaster, Plane, Vector3 } from 'three';
-import poses from '../../gallery/poses.json';
-import { get, motion, tileX } from '../../gallery/state';
-import { Controls, TradeCard } from './Controls';
-import { field } from './Pins';
-import { scanner } from './store';
+import { useEffect, useRef, useState } from 'react';
+import { exhibits } from '../../content/exhibits';
+import { pace } from '../../gallery/state';
+import { Back, Details } from '../../gallery/WriteUp';
+import { cuts, DAYS, DEPTH, FLAGGED, MONEYNESS, N, PREMIUM, rows, TIME, TYPICAL, VOL_OI } from './layout';
+import { STOPS, story, subject, useReadout } from './story';
 
-const ORDER = ['day', 'cuts', 'flag'] as const;
-const ground = new Plane(new Vector3(0, 1, 0), -(poses.floor + 0.15));
+const exhibit = exhibits[0];
+const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumSignificantDigits: 3 });
+const count = new Intl.NumberFormat('en-US');
+const ratio = (v: number) => (v >= 10 ? Math.round(v) : v.toFixed(v < 1 ? 2 : 1));
+const clockTime = (day: number) =>
+  new Date(2000, 0, 1, 9, 30 + Math.floor(day * 390)).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+const cutsOf = (v: number) => v.toFixed(1);
 
-const ray = new Raycaster();
-
-/** Where a point on the screen lands on the field. */
-function toField(px: number, py: number) {
-  if (!motion.camera) return null;
-  ray.setFromCamera(new Vector2((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2), motion.camera);
-  const hit = ray.ray.intersectPlane(ground, new Vector3());
-  return hit && hit.z > 1.5 ? { x: hit.x - tileX(0), z: hit.z } : null;
+/** Says a cut in words, for example "Keep trades above $37,900". */
+function sayCut({ axis, at, keepBelow }: (typeof cuts.odd.steps)[number]) {
+  const side = keepBelow ? 'below' : 'above';
+  if (axis === 0) return `Keep trades ${side} ${money.format(10 ** at)}`;
+  if (axis === 1) return `Keep volume ${side} ${ratio(10 ** at)}x open interest`;
+  const pct = Math.round(at * 100);
+  return `Keep strikes ${side} ${Math.abs(pct)}% ${pct < 0 ? 'under' : 'over'} the share price`;
 }
 
+/** The cuts chapter is this many screens long, so each cut gets its own stretch of scrolling. */
+const LONG = 3;
+
 export default function ScannerWorld() {
+  const column = useRef<HTMLDivElement>(null);
   const area = useRef<HTMLDivElement>(null);
+  const [drag, setDrag] = useState(false);
 
+  // For the screenshot checks while building, the story can be read from the page.
+  useEffect(() => void (import.meta.env.DEV && Object.assign(window, { __story: story, __pace: pace })), []);
+
+  // The column's scroll sets the story's place: each chapter's start is its whole number, and between them it is the share scrolled.
   useEffect(() => {
-    scanner.reset();
-    const el = area.current!;
-    let from = 0;
-    let wheel = 0;
-    let quietUntil = 0;
+    const el = column.current!;
+    const world = el.closest('.world');
+    const read = () => {
+      const sections = [...el.querySelectorAll<HTMLElement>('[data-at]')];
+      const y = el.scrollTop;
+      const at = (s: HTMLElement) => Number(s.dataset.at);
+      let p = at(sections.at(-1)!);
+      for (let i = 0; i < sections.length - 1; i++) {
+        // A long chapter has done its work once its last screen is in view; after that the story waits for the next.
+        const a = sections[i].offsetTop;
+        const end = a + Math.max(el.clientHeight, sections[i].offsetHeight - el.clientHeight);
+        if (y < sections[i + 1].offsetTop) {
+          p = at(sections[i]) + Math.min(1, Math.max(0, y - a) / (end - a)) * (at(sections[i + 1]) - at(sections[i]));
+          break;
+        }
+      }
+      story.p = p;
+      world?.setAttribute('data-chapter', String(Math.min(2, Math.floor(p + 0.4))));
+    };
+    read();
+    el.addEventListener('scroll', read, { passive: true });
+    const watch = new ResizeObserver(read);
+    watch.observe(el);
+    return () => (el.removeEventListener('scroll', read), watch.disconnect(), world?.removeAttribute('data-chapter'));
+  }, []);
 
+  // Over the scene: point at trades, drag to turn the surface, and scroll the story as if over the words.
+  useEffect(() => {
+    const el = area.current!;
+    let from = -1;
     const move = (e: PointerEvent) => {
-      if (field.drag) {
-        field.turn += (e.clientX - from) * 0.007;
+      if (from >= 0) {
+        story.orbit.goal = Math.max(-0.85, Math.min(0.85, story.orbit.goal + (e.clientX - from) * 0.006));
         from = e.clientX;
         return;
       }
-      if (scanner.get().byButton) scanner.set({ byButton: false });
-      [field.px, field.py] = [e.clientX, e.clientY];
-      const hit = toField(e.clientX, e.clientY);
-      field.hand.inside = !!hit;
-      if (hit) [field.hand.x, field.hand.z] = [hit.x, hit.z];
+      [story.pointer.x, story.pointer.y, story.pointer.inside] = [e.clientX, e.clientY, true];
     };
-    // A finger lifting ends the push but keeps the card it opened.
-    const leave = (e?: PointerEvent) => {
-      field.hand.inside = false;
-      if (e?.pointerType !== 'touch') field.px = -1;
-    };
+    const leave = (e: PointerEvent) => void (e.pointerType !== 'touch' && (story.pointer.inside = false));
     const down = (e: PointerEvent) => {
-      if (scanner.get().step !== 'cuts') return;
-      [field.drag, from] = [1, e.clientX];
+      [story.pointer.x, story.pointer.y, story.pointer.inside] = [e.clientX, e.clientY, true];
+      if (story.p < 0.6) return;
+      from = e.clientX;
+      setDrag(true);
       el.setPointerCapture(e.pointerId);
     };
-    const up = () => (field.drag = 0);
-    const click = (e: MouseEvent) => {
-      if (scanner.get().step === 'cuts') return;
-      if (scanner.get().byButton) scanner.set({ byButton: false });
-      [field.px, field.py] = [e.clientX, e.clientY];
-      const hit = toField(e.clientX, e.clientY);
-      if (hit && !motion.still) field.ripples = [...field.ripples.slice(-2), { ...hit, age: 0 }];
-    };
-    // Scrolling over the scene moves one part at a time.
-    const onWheel = (e: WheelEvent) => {
-      const now = performance.now();
-      if (now < quietUntil) return void (quietUntil = Math.max(quietUntil, now + 160));
-      wheel += e.deltaY;
-      if (Math.abs(wheel) < 60) return;
-      const i = ORDER.indexOf(scanner.get().step) + Math.sign(wheel);
-      wheel = 0;
-      if (i < 0 || i > 2) return;
-      scanner.show(ORDER[i]);
-      quietUntil = now + 700;
-    };
-    el.addEventListener('pointermove', move);
-    el.addEventListener('pointerleave', leave);
-    el.addEventListener('pointerdown', down);
-    el.addEventListener('pointerup', up);
-    el.addEventListener('pointercancel', up);
-    el.addEventListener('click', click);
-    el.addEventListener('wheel', onWheel, { passive: true });
+    const up = () => ((from = -1), setDrag(false));
+    const wheel = (e: WheelEvent) => column.current?.scrollBy({ top: e.deltaY * (e.deltaMode === 1 ? 32 : 1), behavior: 'instant' });
+    const listeners = { pointermove: move, pointerleave: leave, pointerdown: down, pointerup: up, pointercancel: up, wheel };
+    for (const [n, f] of Object.entries(listeners)) el.addEventListener(n, f as EventListener, { passive: true });
     return () => {
-      leave();
-      up();
-      if (get().open !== 'scanner') scanner.reset();
-      for (const [n, f] of Object.entries({ pointermove: move, pointerleave: leave, pointerdown: down, pointerup: up, pointercancel: up, click, wheel: onWheel }))
-        el.removeEventListener(n, f as EventListener);
+      story.pointer.inside = false;
+      for (const [n, f] of Object.entries(listeners)) el.removeEventListener(n, f as EventListener);
     };
   }, []);
 
   return (
     <>
-      <div ref={area} className="area" />
-      <Controls />
+      <div ref={area} className="area story-area" data-drag={drag || undefined} />
+      <div className="story-hud" aria-hidden="true">
+        <DayClock />
+        <p className="sim-tag">Simulated data</p>
+      </div>
       <TradeCard />
+      <div ref={column} className="story">
+        <section className="chapter" data-at={0}>
+          <div className="chapter-text">
+            <Back />
+            <h1 tabIndex={-1} data-title>{exhibit.name}</h1>
+            <p className="role">{exhibit.role}<br />{exhibit.dates}</p>
+            <h2>The tape</h2>
+            <p>An options feed is a stream of trades, all day long. These are {count.format(N)} simulated ones from one day, each a steel pin. A taller pin is more money.</p>
+            <p className="hint"><span className="by-mouse">Point at a pin to slow the tape and read its trade.</span><span className="by-touch">Tap a pin to read its trade.</span></p>
+          </div>
+        </section>
+        <section className="chapter" data-at={1}>
+          <div className="chapter-text">
+            <h2>The surface</h2>
+            <p>Traders read the same trades as a chain: strike price across, days to expiry in depth. The metal rises where trades crowd, weighted by size.</p>
+            <p>Most of the day sits in one hill near the share price. A few pins stand off by themselves.</p>
+            <p className="hint">Drag the scene to turn it.</p>
+          </div>
+        </section>
+        <section className="chapter long" data-at={2} style={{ '--long': LONG } as React.CSSProperties}>
+          {STOPS.map((p) => <span key={p} className="stop" style={{ top: `${((p - 2) * (LONG - 1) * 100) / LONG}%` }} />)}
+          <div className="chapter-text sticky">
+            <h2>The cuts</h2>
+            <p>An isolation forest slices the trades at random until each one stands alone. A trade in the crowd takes many cuts. An odd one is alone after a few.</p>
+            <CutReadout />
+          </div>
+        </section>
+        <section className="chapter" data-at={3}>
+          <div className="chapter-text">
+            <h2>Next</h2>
+            <p className="hint">The clusters, the alert and your turn with the threshold come in the next round.</p>
+          </div>
+        </section>
+        <section className="chapter last" data-at={3}>
+          <div className="chapter-text">
+            <Details exhibit={exhibit} />
+          </div>
+        </section>
+      </div>
     </>
+  );
+}
+
+/** What the cuts have done so far, in words. */
+function CutReadout() {
+  const made = useReadout((r) => r.cuts);
+  const steps = subject.steps;
+  const left = made === 0 ? N : steps[made - 1].left;
+  const done = made >= steps.length;
+  return (
+    <div className="readout-cuts" aria-live="polite">
+      <p className="big">{made === 0 ? 'Follow the largest pin' : done ? `Alone after ${steps.length} cuts` : sayCut(steps[made - 1])}</p>
+      <p>{done ? `Across all 300 trees it averages ${cutsOf(rows[subject.row][DEPTH])}. A typical trade needs ${cutsOf(TYPICAL)}.` : `${count.format(left)} ${left === 1 ? 'trade' : 'trades'} still beside it.`}</p>
+      <p className="hint">
+        {`Further on, the ${FLAGGED} trades that come apart soonest, in ${cutsOf(rows[0][DEPTH])} to ${cutsOf(rows[FLAGGED - 1][DEPTH])} cuts, turn red. `}
+        <span className="by-mouse">Point at a pin to see its count.</span>
+        <span className="by-touch">Tap a pin to see its count.</span>
+      </p>
+    </div>
+  );
+}
+
+/** The time on the tape, and how far through the trading day it is. */
+function DayClock() {
+  const text = useRef<HTMLSpanElement>(null);
+  const dot = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    let raf = 0;
+    let shown = '';
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      const t = clockTime(story.clock);
+      if (t !== shown && text.current) text.current.textContent = shown = t;
+      dot.current?.style.setProperty('translate', `${(story.clock * 100).toFixed(2)}cqw 0`);
+    };
+    loop();
+    return () => cancelAnimationFrame(raf);
+  }, []);
+  return (
+    <div className="day-clock">
+      <span ref={text} className="day-time" />
+      <span className="day-line"><span ref={dot} className="day-dot" /></span>
+      <span className="day-ends"><span>9:30 AM</span><span>4:00 PM</span></span>
+    </div>
+  );
+}
+
+function describe(i: number, tape = false) {
+  const pct = Math.round(rows[i][MONEYNESS] * 100);
+  const days = rows[i][DAYS];
+  return {
+    // The tape holds the last full session, so trades later than the clock are from the day before.
+    title: `${money.format(10 ** rows[i][PREMIUM])} at ${clockTime(rows[i][TIME])}${tape && rows[i][TIME] > story.clock ? ', the day before' : ''}`,
+    detail: `Strike ${Math.abs(pct)}% ${pct < 0 ? 'below' : 'above'} the share price, ${days} ${days === 1 ? 'day' : 'days'} to expiry. Volume is ${ratio(10 ** rows[i][VOL_OI])}x open interest.`,
+  };
+}
+
+/** The card beside the trade under the pointer. It follows the pin by writing to the element directly. */
+function TradeCard() {
+  const hover = useReadout((r) => r.hover);
+  const chapter = useReadout((r) => r.chapter);
+  const card = useRef<HTMLDivElement>(null);
+  const last = useRef({ i: -1, chapter: 0 });
+  if (hover >= 0) last.current = { i: hover, chapter };
+
+  useEffect(() => {
+    story.onMove = (x, y, r) => {
+      const el = card.current;
+      if (!el) return;
+      const gap = r + 14;
+      const [w, h] = [innerWidth, innerHeight];
+      const flip = x > w - el.offsetWidth - gap - 16;
+      const cx = w < 640 ? (w - el.offsetWidth) / 2 : flip ? x - el.offsetWidth - gap : x + gap;
+      const cy = w < 640 ? (y < 230 ? y + r + 14 : Math.max(60, y - r - 14 - el.offsetHeight)) : Math.min(Math.max(76, y - 26), h - el.offsetHeight - 24);
+      el.style.translate = `${cx}px ${cy}px`;
+      el.style.transformOrigin = w < 640 ? 'center top' : flip ? 'right 26px' : 'left 26px';
+    };
+    return () => void (story.onMove = null);
+  }, []);
+
+  const { i } = last.current;
+  if (i < 0) return <div ref={card} className="card" data-open={false} role="status" />;
+  const { title, detail } = describe(i, last.current.chapter === 0);
+  return (
+    <div ref={card} className="card" data-open={hover >= 0} role="status">
+      {last.current.chapter === 2 ? (
+        <>
+          <p className="card-title">{`Alone after ${cutsOf(rows[i][DEPTH])} cuts`}</p>
+          <p>{`On average across the forest's 300 trees. A typical trade needs ${cutsOf(TYPICAL)}.`}</p>
+          <p className="card-note">{`${title}. Simulated trade, ranked ${count.format(i + 1)} of ${count.format(N)}.`}</p>
+        </>
+      ) : (
+        <>
+          <p className="card-title">{title}</p>
+          <p>{detail}</p>
+          <p className="card-note">Simulated trade.</p>
+        </>
+      )}
+    </div>
   );
 }

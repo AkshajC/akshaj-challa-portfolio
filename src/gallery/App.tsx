@@ -8,6 +8,8 @@ const Stage = lazy(() => import('./Stage'));
 const worlds: Record<string, React.LazyExoticComponent<() => React.ReactNode>> = {
   scanner: lazy(() => import('../worlds/scanner')),
 };
+/** Worlds that write their own column beside the scene, in place of the plain write-up. */
+const COLUMN = new Set(['scanner']);
 /** Where the labels sit, as a share of the window's height, and the least room they keep above the name. */
 const [LABEL_TOP, LABEL_GAP] = [0.715, 12];
 
@@ -206,9 +208,9 @@ export default function App({ initial = null }: { initial?: string | null }) {
         <div className="world" inert={!open} data-plain={(open && !World) || undefined}>
           <div className="scene">
             {webgl && !live && <p className="wait" role="status">Loading the 3D scene</p>}
-            {World ? <Suspense fallback={null}><World /></Suspense> : open && started && <Turntable />}
+            {World ? !COLUMN.has(open!) && <Suspense fallback={null}><World /></Suspense> : open && started && <Turntable />}
           </div>
-          {exhibit && <WriteUp key={exhibit.slug} exhibit={exhibit} />}
+          {World && COLUMN.has(open!) ? <Suspense fallback={null}><World /></Suspense> : exhibit && <WriteUp key={exhibit.slug} exhibit={exhibit} />}
         </div>
       </main>
     </div>

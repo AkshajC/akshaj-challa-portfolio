@@ -179,7 +179,8 @@ function Exhibit({ index, source, block, stand, env, studio, onGlass }: { index:
     g.children[0].rotation.y = heading + spin.angle * over;
     // Wheels turn with the ground covered, so the motion runs the same backwards. Dragging it round on its page does not.
     if (drives) roll(drive, (g.position.z + poses.depth + pose.into) / (pose.scale * g.scale.x), heading - degToRad(pose.turn));
-    g.visible = mine || motion.t < 0.97;
+    // The scanner's tray drops out of sight once its pins have flown; the pins still follow where it is.
+    g.visible = (mine && !(isScanner && t > 0.98)) || motion.t < 0.97;
     if (holder) holder.visible = motion.t < 0.97;
 
     const others = Math.pow(1 - Math.min(1, motion.t), 1.6);
