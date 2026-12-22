@@ -106,7 +106,7 @@ export default function UsacoWorld() {
         <Back />
         <h1 tabIndex={-1} data-title>{exhibit.name}</h1>
         <Tools />
-        <p className="usaco-details">{exhibit.role} · {exhibit.dates}</p>
+        <p className="usaco-details">{exhibit.role} · Platinum · {exhibit.dates.replace(' to ', '–')}</p>
       </article>
 
       <div ref={stage} className="usaco-stage">
