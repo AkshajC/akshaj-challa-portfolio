@@ -105,10 +105,12 @@
   .card[data-open='true'] { opacity: 1; scale: 1; }
   .card[data-instant] { transition-duration: 0ms; }
   .card-title { font-weight: 700; margin-bottom: 0.2rem; }
-  .card-note { color: #5b5a55; margin-top: 0.4rem; }
+  .card-note { color: #4a4945; margin-top: 0.4rem; }
 
   /* ---- the scanner's story: a column of chapters that scrolls the scene ---- */
   .world:has(.story)::before { content: ''; grid-area: 1 / 1 / 2 / 3; pointer-events: none; background: linear-gradient(90deg, rgb(0 0 0 / 0.82), rgb(0 0 0 / 0.55) calc(var(--panel) * 0.8), transparent calc(var(--panel) + 6rem)); }
+  /* Small words over a dark scene: brighter than the gallery's grey, well past 4.5:1 on black. */
+  .world:has(.story) { --color-ash: #c9c4b8; }
   .story { grid-area: 1 / 1; position: relative; overflow-y: auto; overscroll-behavior: contain; scroll-snap-type: y proximity; scrollbar-width: none; mask-image: linear-gradient(transparent 4.5rem, #000 7rem); }
   .story::-webkit-scrollbar { display: none; }
   .chapter { position: relative; min-height: 100%; scroll-snap-align: start; display: flex; flex-direction: column; justify-content: center; padding: 5.5rem 1rem 2.5rem clamp(1.25rem, 2.8vw, 2.5rem); line-height: 1.5; }
@@ -130,7 +132,7 @@
   .story-area[data-drag] { cursor: grabbing; }
   .story-hud { grid-area: 1 / 2; position: relative; pointer-events: none; }
   .sim-tag { position: absolute; left: 1.5rem; bottom: 1.25rem; font-size: 0.8125rem; color: var(--color-ash); }
-  .day-clock { position: absolute; right: clamp(1.25rem, 2.8vw, 2.5rem); bottom: 1.25rem; width: 11rem; display: grid; gap: 0.3rem; container-type: inline-size; font-size: 0.75rem; color: var(--color-ash); font-variant-numeric: tabular-nums; transition: opacity 200ms ease; }
+  .day-clock { position: absolute; right: clamp(1.25rem, 2.8vw, 2.5rem); bottom: 1.25rem; width: 11rem; display: grid; gap: 0.3rem; container-type: inline-size; font-size: 0.8125rem; color: var(--color-ash); font-variant-numeric: tabular-nums; transition: opacity 200ms ease; }
   .world:not([data-chapter='0']) .day-clock { opacity: 0; }
   .day-time { font-size: 1.125rem; font-weight: 650; color: var(--color-bone); }
   .day-line { position: relative; height: 1px; background: rgb(233 226 212 / 0.28); }

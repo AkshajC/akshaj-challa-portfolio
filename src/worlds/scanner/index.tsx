@@ -3,7 +3,7 @@ import { exhibits } from '../../content/exhibits';
 import { pace } from '../../gallery/state';
 import { Back, Details } from '../../gallery/WriteUp';
 import { cuts, DAYS, DEPTH, FLAGGED, MONEYNESS, N, PREMIUM, rows, TIME, TYPICAL, VOL_OI } from './layout';
-import { STOPS, story, subject, useReadout } from './story';
+import { smooth, STOPS, story, subject, useReadout } from './story';
 
 const exhibit = exhibits[0];
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD', maximumSignificantDigits: 3 });
@@ -53,12 +53,38 @@ export default function ScannerWorld() {
       }
       story.p = p;
       world?.setAttribute('data-chapter', String(Math.min(2, Math.floor(p + 0.4))));
+
+      // Each chapter's words fade out as the next fade in, and drift only a little, so none is ever seen half off the column.
+      const h = el.clientHeight;
+      const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      for (const s of sections) {
+        const text = s.querySelector<HTMLElement>(':scope > .chapter-text');
+        if (!text) continue;
+        // How far, in screens, the words are from where they rest: above zero still coming, below zero leaving.
+        // A chapter taller than the column holds them (or lets them be read) for its extra length.
+        const a = s.offsetTop;
+        const stay = Math.max(0, s.offsetHeight - h);
+        let away = y < a ? (a - y) / h : y > a + stay ? -(y - a - stay) / h : 0;
+        // The end is read to its last line, so it never fades out.
+        if (s.classList.contains('last')) away = Math.max(0, away);
+        const shown = 1 - smooth(0.1, 0.45, Math.abs(away));
+        text.style.opacity = String(shown);
+        text.style.transform = still || away === 0 ? '' : `translateY(${(-away * h * 0.72).toFixed(1)}px)`;
+        text.style.pointerEvents = shown < 0.1 ? 'none' : '';
+      }
     };
     read();
+    // Moving through the words by keyboard brings their chapter fully into view.
+    const focus = (e: FocusEvent) => {
+      const s = (e.target as HTMLElement).closest<HTMLElement>('[data-at]');
+      const text = s?.querySelector<HTMLElement>(':scope > .chapter-text');
+      if (s && text && Number(text.style.opacity || 1) < 0.9) el.scrollTop = s.offsetTop;
+    };
     el.addEventListener('scroll', read, { passive: true });
+    el.addEventListener('focusin', focus);
     const watch = new ResizeObserver(read);
     watch.observe(el);
-    return () => (el.removeEventListener('scroll', read), watch.disconnect(), world?.removeAttribute('data-chapter'));
+    return () => (el.removeEventListener('scroll', read), el.removeEventListener('focusin', focus), watch.disconnect(), world?.removeAttribute('data-chapter'));
   }, []);
 
   // Over the scene: point at trades, drag to turn the surface, and scroll the story as if over the words.
