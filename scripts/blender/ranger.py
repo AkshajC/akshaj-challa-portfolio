@@ -341,8 +341,8 @@ PLACE = Matrix.Scale(INCH, 4) @ Matrix.Translation(-A(CENTRE, 0, 0))
 
 
 def site():
-    """For the alcove: the robot, every part parented to one empty in metres with its middle at the origin,
-    and apart from it the goal and a ring, which stay in the alcove when the robot drives out."""
+    """For the alcove: the robot, every part parented to one empty in metres with its middle at the origin.
+    It stands alone: at its alcove size the goal and a ring no longer fit beside it."""
     before = set(bpy.data.objects)
     robot()
     parts = [o for o in bpy.data.objects if o not in before and o.type == "MESH"]
@@ -350,10 +350,7 @@ def site():
     for o in parts:
         o.matrix_world = PLACE @ o.matrix_world
         o.parent = root
-    # Goal behind and to the left as you face the alcove, ring just in front of the intake. Inches, from the alcove's centre line.
-    goal_ = put(goal(), Matrix.Scale(INCH, 4) @ Matrix.Translation((-11.5, 2.5, 0)) @ R(8, "Z"), "goal")
-    ring_ = put(ring(), Matrix.Scale(INCH, 4) @ Matrix.Translation((-3.0, -11.5, 0)), "ring")
-    return {"": root, "stand": join([goal_, ring_], "stand")}
+    return {"": root}
 
 
 def staging(goal_at=(-15.3, -0.3), tilt=11.0, ring_at=(5.4, 0.2)):

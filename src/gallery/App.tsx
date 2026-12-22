@@ -7,6 +7,9 @@ const Stage = lazy(() => import('./Stage'));
 const worlds: Record<string, React.LazyExoticComponent<() => React.ReactNode>> = {
   scanner: lazy(() => import('../worlds/scanner')),
 };
+/** Where the labels sit, as a share of the window's height, and the least room they keep above the name. */
+const [LABEL_TOP, LABEL_GAP] = [0.715, 12];
+
 const plainClick = (e: React.MouseEvent) => !(e.metaKey || e.ctrlKey || e.shiftKey || e.button);
 
 function useWebGL() {
@@ -72,6 +75,8 @@ export default function App({ initial = null }: { initial?: string | null }) {
   const { focus, live, failed } = store;
   const webgl = useWebGL();
   const rail = useRef<HTMLElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const intro = useRef<HTMLDivElement>(null);
   const returning = useRef<string | null>(null);
 
   // Addresses: opening the page on a world, and the browser's back button.
@@ -151,11 +156,26 @@ export default function App({ initial = null }: { initial?: string | null }) {
     return () => (el.removeEventListener('scroll', read), removeEventListener('resize', fit));
   }, []);
 
+  // The labels sit under the shelves, unless a short window would push them into the name: then they rise just enough.
+  useEffect(() => {
+    const place = () => {
+      let label = 0;
+      for (const l of rail.current!.querySelectorAll<HTMLElement>('.label')) label = Math.max(label, l.offsetHeight);
+      const room = intro.current!.getBoundingClientRect().top - LABEL_GAP - label;
+      root.current!.style.setProperty('--label-top', `${Math.round(Math.min(innerHeight * LABEL_TOP, room))}px`);
+    };
+    const watch = new ResizeObserver(place);
+    watch.observe(root.current!);
+    watch.observe(intro.current!);
+    void document.fonts.ready.then(place);
+    return () => watch.disconnect();
+  }, []);
+
   const exhibit = open ? exhibits[bySlug(open)] : null;
   const World = open ? worlds[open] : null;
 
   return (
-    <div className="gallery" data-open={open ?? undefined} data-live={live || undefined} data-failed={failed || undefined}>
+    <div ref={root} className="gallery" data-open={open ?? undefined} data-live={live || undefined} data-failed={failed || undefined}>
       <picture className="still" aria-hidden="true">
         <source media="(max-aspect-ratio: 115/100)" srcSet="/gallery-tall.webp" />
         <img src="/gallery-wide.webp" alt="" fetchPriority="high" />
@@ -189,7 +209,7 @@ export default function App({ initial = null }: { initial?: string | null }) {
             ))}
           </nav>
         </div>
-        <div className="intro" inert={!!open}>
+        <div ref={intro} className="intro" inert={!!open}>
           {!open && <h1>{site.name}</h1>}
           <p>
             {site.line}

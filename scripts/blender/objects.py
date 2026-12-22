@@ -202,13 +202,14 @@ def stand(at, size):
 SHOW = {
     "scanner": (scanner, 0.62, -22, 52, 0, 0.88, (0.7, 0.8, 1.0), 0.8, (0.9, 0.9)),
     "haggler": (splitflap, 0, 0, 0, -13, 0.95, (1.0, 0.36, 0.12), 1.0, None),
-    "vex": (ranger.site, 0, 0, 0, -22, 0.85, (0.55, 0.8, 0.16), 0.9, None),
+    "vex": (ranger.site, 0, 0, 0, -22, 1.275, (0.55, 0.8, 0.16), 0.9, None),
     "formula-slug": (fs96.car, 0.56, -34, 33, 0, 1.12, (0.05, 0.2, 1.0), 1.7, (0.2, 0.8)),
     "ai-research": (cast_glass, 0, 0, 0, 20, 1, (0.12, 0.72, 0.85), 1.0, None),
     "usaco": (maze, 0, 0, 0, -34, 1.02, (1.0, 0.6, 0.14), 1.0, None),
 }
 DEPTH = 0.62        # how far into the niche an object stands
-SHIFT = {"vex": 0.26}   # sideways, in metres, to leave room for what stands beside it
+SHIFT = {}          # sideways, in metres, to leave room for what stands beside an object
+INTO = {"vex": 0.24}   # further in than DEPTH, for an object too deep to stand on the shelf there
 
 
 def pose(slug, cx=0.0, own=True):
@@ -217,7 +218,7 @@ def pose(slug, cx=0.0, own=True):
     z = lambda a: Matrix.Rotation(math.radians(a), 4, "Z")
     if not own:
         return Matrix.Translation((cx, DEPTH, 0)) @ Matrix.Scale(scale, 4)
-    return Matrix.Translation((cx + SHIFT.get(slug, 0), DEPTH, lift)) @ z(yaw) @ Matrix.Rotation(math.radians(tilt), 4, "X") @ z(turn) @ Matrix.Scale(scale, 4)
+    return Matrix.Translation((cx + SHIFT.get(slug, 0), DEPTH + INTO.get(slug, 0), lift)) @ z(yaw) @ Matrix.Rotation(math.radians(tilt), 4, "X") @ z(turn) @ Matrix.Scale(scale, 4)
 
 
 def exhibit(slug, cx=0.0):
