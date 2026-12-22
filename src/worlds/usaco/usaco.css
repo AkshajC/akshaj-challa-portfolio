@@ -1,0 +1,79 @@
+/* The USACO world: a column of words beside two boards, with a headline over them and the numbers under them. */
+.world:has(.usaco-stage)::before { content: ''; grid-area: 1 / 1 / 2 / 3; pointer-events: none; background: linear-gradient(90deg, rgb(0 0 0 / 0.82), rgb(0 0 0 / 0.55) calc(var(--panel) * 0.8), transparent calc(var(--panel) + 6rem)); }
+.world:has(.usaco-stage) { --color-ash: #c9c4b8; }
+
+/* ---- the column ---- */
+.usaco-col { position: relative; z-index: 1; overscroll-behavior: contain; }
+.usaco-col .summary { color: var(--color-bone); font-size: 1.1875rem; line-height: 1.45; }
+.usaco-col h2 { font-size: 1.375rem; line-height: 1.15; color: var(--color-bone); margin: 1.8rem 0 0.55rem; }
+.usaco-col .hint { color: var(--color-ash); font-size: 0.9375rem; line-height: 1.45; }
+.usaco-words p { color: #cfc9bc; font-size: 1.0625rem; line-height: 1.55; text-wrap: pretty; margin-bottom: 0.7rem; max-width: 36rem; }
+.usaco-tools { display: grid; gap: 0.7rem; }
+.usaco-tools h2 { margin-bottom: 0; }
+.usaco-row { display: grid; grid-template-columns: 3.4rem 1fr; align-items: center; gap: 0.75rem; }
+.usaco-row-name { font-weight: 600; color: var(--color-ash); font-size: 0.9375rem; }
+.usaco-steps { grid-template-columns: repeat(2, 1fr); }
+.usaco-steps.three { grid-template-columns: repeat(3, 1fr); }
+.usaco-steps button { display: grid; justify-items: center; }
+.usaco-dim { font-size: 0.75rem; font-weight: 500; opacity: 0.75; font-variant-numeric: tabular-nums; }
+.usaco-actions { display: flex; gap: 1.5rem; }
+
+/* ---- over the scene ---- */
+.usaco-stage { grid-area: 1 / 2; position: relative; pointer-events: none; }
+.usaco-area { position: absolute; inset: 0; pointer-events: auto; touch-action: none; }
+.usaco-area[data-over='board'] { cursor: crosshair; }
+.usaco-head { position: absolute; top: 5.4rem; left: 1.5rem; right: 1.5rem; text-align: center; pointer-events: none; }
+.usaco-headline { max-width: 30ch; margin: 0 auto; font-size: clamp(1.4rem, 2.05vw, 2.05rem); line-height: 1.1; color: var(--color-bone); }
+.usaco-caption { max-width: 54ch; min-height: 4.35em; margin: 0.75rem auto 0; font-size: 1.0625rem; line-height: 1.45; color: #ddd7ca; text-wrap: balance; }
+.usaco-caption-more { color: var(--color-ash); }
+.usaco-caption-in { display: inline-block; animation: usaco-in 480ms var(--ease-out) both; }
+@keyframes usaco-in { from { opacity: 0; transform: translateY(5px); } }
+
+.usaco-labels { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+.usaco-label { position: absolute; top: 0; left: 0; transform: translateX(-50%); padding: 0.3rem 0.7rem 0.35rem; border-radius: 0.5rem; background: rgb(10 10 10 / 0.72); box-shadow: 0 0 0 1px rgb(233 226 212 / 0.12); font-size: 0.9375rem; font-weight: 650; white-space: nowrap; opacity: 0; }
+.usaco-label.slow { color: #ffa47e; }
+.usaco-label.fast { color: #ffd98f; }
+
+.usaco-foot { position: absolute; align-items: stretch; left: 1.5rem; right: clamp(1.25rem, 2.8vw, 2.5rem); bottom: 1.3rem; display: flex; justify-content: space-between; gap: 1rem 2rem; }
+.usaco-foot::before { content: ''; position: absolute; z-index: -1; inset: -2rem -1.5rem -1.3rem; background: linear-gradient(transparent, rgb(0 0 0 / 0.6) 45%); pointer-events: none; }
+.usaco-nums { display: flex; gap: clamp(1.25rem, 3vw, 2.75rem); }
+.usaco-nums div { display: flex; flex-direction: column-reverse; justify-content: flex-end; gap: 0.3rem; }
+.usaco-nums dd { font-size: clamp(1.75rem, 2.7vw, 2.6rem); font-weight: 700; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--color-bone); }
+.usaco-nums dd.slow { color: #ff9f78; }
+.usaco-nums dd.fast { color: #ffd68a; }
+.usaco-nums dt { font-size: 0.875rem; line-height: 1.3; color: var(--color-ash); max-width: 15ch; }
+.usaco-math-toggle { pointer-events: auto; flex: none; align-self: flex-end; min-height: 2.75rem; padding: 0 1.1rem; border-radius: 999px; border: 1px solid rgb(233 226 212 / 0.3); background: rgb(255 255 255 / 0.06); font-weight: 600; font-size: 0.9375rem; color: var(--color-bone); transition: background-color 150ms ease, border-color 150ms ease, scale 140ms var(--ease-out); }
+.usaco-math-toggle:active { scale: 0.97; }
+@media (hover: hover) { .usaco-math-toggle:hover { background: rgb(255 255 255 / 0.12); border-color: rgb(233 226 212 / 0.5); } }
+
+.usaco-math { position: absolute; z-index: 6; right: clamp(1.25rem, 2.8vw, 2.5rem); bottom: 7.6rem; top: 5.4rem; width: min(29rem, calc(100% - 3rem)); overflow-y: auto; overscroll-behavior: contain; pointer-events: auto; padding: 1.1rem 1.3rem 1.4rem; border-radius: 12px; background: rgb(12 12 13 / 0.94); box-shadow: 0 0 0 1px rgb(233 226 212 / 0.14), 0 24px 60px rgb(0 0 0 / 0.5); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); color: #d8d2c5; font-size: 0.9375rem; line-height: 1.5; animation: usaco-in 260ms var(--ease-out) both; }
+.usaco-math[hidden] { display: none; }
+.usaco-math-top { display: flex; justify-content: space-between; align-items: center; }
+.usaco-math h2 { font-size: 1.25rem; color: var(--color-bone); }
+.usaco-math h3 { margin: 1rem 0 0.3rem; font-weight: 650; color: var(--color-bone); font-size: 0.9375rem; }
+.usaco-math p { margin-bottom: 0.5rem; }
+.usaco-math b { color: var(--color-bone); font-weight: 650; font-variant-numeric: tabular-nums; }
+.usaco-math ol { list-style: decimal; padding-left: 1.3rem; display: grid; gap: 0.25rem; margin-bottom: 0.5rem; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.8125rem; }
+.usaco-math pre { overflow-x: auto; padding: 0.8rem 0.9rem; border-radius: 8px; background: rgb(0 0 0 / 0.55); box-shadow: inset 0 0 0 1px rgb(233 226 212 / 0.1); font-size: 0.6875rem; line-height: 1.5; color: #e9e3d6; tab-size: 4; }
+
+@media (prefers-reduced-motion: reduce) { .usaco-caption-in, .usaco-math { animation: none; } }
+
+/* ---- tall screens: the scene on top, the column under it ---- */
+@media (max-aspect-ratio: 115/100) {
+  .world:has(.usaco-stage)::before { content: none; }
+  .usaco-stage { grid-area: 1 / 1; }
+  .usaco-col { padding-top: 0.75rem; }
+  .usaco-col h2 { font-size: 1.25rem; margin-top: 1.4rem; }
+  .usaco-col .summary { font-size: 1.0625rem; }
+  .usaco-head { top: 3.9rem; left: 1rem; right: 1rem; }
+  .usaco-headline { font-size: 1.125rem; max-width: 26ch; }
+  .usaco-caption { font-size: 0.8125rem; line-height: 1.35; min-height: 4.05em; margin-top: 0.35rem; }
+  .usaco-label { font-size: 0.75rem; padding: 0.2rem 0.5rem; }
+  .usaco-foot { left: 0.9rem; right: 0.9rem; bottom: 0.6rem; flex-direction: column; align-items: stretch; gap: 0.35rem; }
+  .usaco-foot::before { inset: -1.5rem -0.9rem -0.6rem; background: linear-gradient(transparent, var(--color-night) 50%); }
+  .usaco-nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem; }
+  .usaco-nums dd { font-size: 1.3rem; }
+  .usaco-nums dt { font-size: 0.6875rem; }
+  .usaco-math-toggle { align-self: flex-end; min-height: 2.25rem; padding: 0 0.9rem; font-size: 0.8125rem; order: -1; }
+  .usaco-math { position: fixed; z-index: 7; left: 0; right: 0; top: auto; bottom: 0; width: auto; max-height: 78svh; border-radius: 14px 14px 0 0; padding: 1rem 1.1rem 1.6rem; }
+}

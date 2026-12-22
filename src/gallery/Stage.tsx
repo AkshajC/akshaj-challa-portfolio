@@ -4,6 +4,7 @@ import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react';
 import { Color, type Group, NoToneMapping, type Object3D, PCFShadowMap } from 'three';
 import { studio, surroundings } from './env';
 import { Story } from '../worlds/scanner/Scene';
+import { Usaco } from '../worlds/usaco/Scene';
 import { Exhibits, type Glass, warm } from './Exhibits';
 import { Finish } from './finish';
 import { Floor } from './Floor';
@@ -39,6 +40,7 @@ function World() {
       <Exhibits nodes={nodes} env={env} studio={front} onGlass={setGlass} />
       {glass && <Floor hide={nodes['ai-research-glass']} show={glass.stand} skip={air} />}
       <Story env={front} />
+      <Usaco env={front} />
       {glass && <Ready />}
     </>
   );
