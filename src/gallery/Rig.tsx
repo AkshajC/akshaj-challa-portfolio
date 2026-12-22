@@ -1,6 +1,7 @@
 import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useRef } from 'react';
-import { MathUtils, type PerspectiveCamera } from 'three';
+import { MathUtils, type PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { story } from '../worlds/scanner/story';
 import poses from './poses.json';
 import { get, isTall, motion, PANEL, span, spring, step, tileX, worldZoom } from './state';
 
@@ -9,8 +10,8 @@ export const NEAR = 9.5; // in the gallery: close enough for the alcoves to look
 /** How far the camera leans with the pointer, in metres: about 3 degrees sideways and 1 up and down. */
 const LEAN = [0.5, 0.15];
 const FLOOR_LINE = 0.7; // how far down the screen the wall meets the floor
-/** The scanner's camera: a wider lens, lower and tilted down over the field. */
-const FIELD_VIEW = { fov: 42, y: poses.floor + 1.95, pitch: 0.2 };
+/** The scanner's story sets its own camera, chapter by chapter. The rig blends toward it on the way in. */
+const [flat, there] = [new Quaternion(), new Vector3()];
 
 const approach = (rate: number, dt: number) => 1 - Math.exp(-rate * dt);
 /** The journey between gallery and world: its aim eases in at this rate, and the journey follows it on a spring of this rate. */
@@ -115,9 +116,10 @@ export function Rig() {
     const leanY = m.lean[1] * (1 - t);
 
     cam.zoom = MathUtils.lerp(1, worldZoom(size.width, size.height), field);
-    cam.fov = MathUtils.lerp(galleryFov, FIELD_VIEW.fov, field);
-    cam.position.set(MathUtils.lerp(m.x + leanX, tileX(0), field), MathUtils.lerp(galleryY + leanY, FIELD_VIEW.y, field), distance);
-    cam.rotation.set(-FIELD_VIEW.pitch * field, 0, 0);
+    cam.fov = MathUtils.lerp(galleryFov, story.view.fov, field);
+    there.set(m.x + leanX, galleryY + leanY, distance);
+    cam.position.lerpVectors(there, story.view.pos, field);
+    cam.quaternion.slerpQuaternions(flat, story.view.quat, field);
 
     // Slide the picture out from behind the write-up.
     const dx = tall ? 0 : (-Math.min(PANEL, size.width * 0.4) / 2) * t;

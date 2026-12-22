@@ -10,7 +10,7 @@ import { FLOOR, noise } from './stone';
 /** Polished black stone. Nearly a mirror beside the wall, softer and dimmer toward the viewer. */
 const fragment = /* glsl */ `
 uniform sampler2D map;
-uniform float uTime, uTall, uMist, uOpen;
+uniform float uTime, uTall, uMist, uOpen, uCrisp;
 varying vec4 vAt;
 varying vec3 vWorld;
 ${noise}
@@ -18,7 +18,8 @@ void main() {
   vec2 at = vAt.xy / vAt.w;
   float away = clamp((vWorld.z + 0.1) / 5.5, 0.0, 1.0);
   // Vertical blur outweighs horizontal, as it does on any real polished floor seen at a low angle.
-  vec2 reach = (vec2(0.0035, 0.017) * (0.18 + 1.6 * away) + 0.0004) * vec2(1.0, uTall);
+  // In the scanner's world the floor is a darker, closer mirror, so the steel above it stays sharp.
+  vec2 reach = (vec2(0.0035, 0.017) * (0.18 + 1.6 * away) + 0.0004) * vec2(1.0, uTall) * mix(1.0, 0.2, uCrisp);
   // Each sample reads a smaller copy of the reflection, wide enough to meet its neighbours, so a few are enough.
   float lod = max(0.0, log2(reach.y * float(textureSize(map, 0).y) * 0.6));
   float turn = hash(gl_FragCoord.xy) * 6.2832;
@@ -31,7 +32,7 @@ void main() {
     sum += min(textureLod(map, at + vec2(cos(a), sin(a)) * r * reach, lod).rgb, vec3(0.7)) * w;
     total += w;
   }
-  vec3 c = sum / total * mix(0.6, mix(0.06, 0.2, uOpen), pow(away, mix(0.6, 1.0, uOpen)));
+  vec3 c = sum / total * mix(0.6, mix(0.06, 0.2, uOpen), pow(away, mix(0.6, 1.0, uOpen))) * mix(1.0, 0.42, uCrisp);
   float drift = 0.35 + 0.4 * noise(vWorld.xz * vec2(0.55, 1.0) + vec2(uTime * 0.05, 0.0)) + 0.35 * noise(vWorld.xz * vec2(1.7, 2.4) - vec2(uTime * 0.08, 0.0));
   c += vec3(0.018, 0.0184, 0.0195) * exp(-max(vWorld.z, 0.0) * 1.25) * drift * uMist;
   gl_FragColor = vec4(c, 1.0);
@@ -57,7 +58,7 @@ const HALF = new Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0
 export function Floor({ hide, show, skip }: { hide: Object3D; show: Object3D; skip: React.RefObject<Object3D | null> }) {
   const { mesh, target, eye, uniforms } = useMemo(() => {
     const target = new WebGLRenderTarget(small ? 640 : 1152, small ? 384 : 448, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, samples: 4 });
-    const uniforms = { map: { value: target.texture }, uAt: { value: new Matrix4() }, uTime: { value: 0 }, uTall: { value: 1 }, uMist: { value: 1 }, uOpen: { value: 0 } };
+    const uniforms = { map: { value: target.texture }, uAt: { value: new Matrix4() }, uTime: { value: 0 }, uTall: { value: 1 }, uMist: { value: 1 }, uOpen: { value: 0 }, uCrisp: { value: 0 } };
     const mesh = new Mesh(new PlaneGeometry(60, 16), new ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, uniforms }));
     mesh.rotation.x = -Math.PI / 2;
     mesh.position.set(0, FLOOR, 7.8);
@@ -82,6 +83,7 @@ export function Floor({ hide, show, skip }: { hide: Object3D; show: Object3D; sk
     if (!motion.still) uniforms.uTime.value += step(delta);
     uniforms.uMist.value = 1 - motion.t;
     uniforms.uOpen.value = motion.t;
+    uniforms.uCrisp.value = motion.subject === 0 ? motion.t : 0;
     camera.updateMatrixWorld();
     // From the bottom of the screen up to where the floor meets the wall.
     const top = Math.min(1, seam.set(camera.position.x, FLOOR, -0.2).project(camera).y + 0.04);
