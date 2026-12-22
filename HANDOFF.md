@@ -2,6 +2,8 @@
 
 `main` now holds two merged branches: `scanner-revamp` (e61c507) and `formula-slug-96`. Each has its own section below. Push to origin only after the owner confirms.
 
+The USACO world is being built on `t3/pitch-usaco-exhibit-concepts`, not yet merged. Its section is last.
+
 ## Scanner: `scanner-revamp` (merged)
 
 ### What this branch is for
@@ -109,3 +111,43 @@ It replaces the placeholder car in the gallery's Formula Slug alcove with a mode
 
 ### Exact next step
 Push `main` only after the owner confirms. Before pushing, check that every commit in `git log origin/main..main` is by Akshaj Challa with the noreply email and has no Co-Authored or Claude lines.
+
+## USACO world: `t3/pitch-usaco-exhibit-concepts` (not merged)
+
+### What this branch is for
+The owner is now USACO Platinum. The exhibit says Platinum, 2023 to 2026, and its world shows one Gold-level problem, "the kind of problem I had to master to reach Platinum". It is never presented as a Platinum problem or as a specific contest problem he solved.
+
+The world is "Two ways out", picked from three pitched concepts. The alcove's maze cube flies in, turns over and opens: its left and right faces swing out and become two copies of one maze, and the rest folds away. Then two methods race from the blue light to the gold one, where mud costs 5 to cross and open ground costs 1:
+- **Try every route:** a depth-first search over every simple path. It stops counting at 2,000,000 steps and says so.
+- **Closest first:** Dijkstra with a binary heap.
+
+The step counts are real, computed in the browser on the maze shown. The visitor draws walls or mud, picks 8, 12 or 16 squares a side, asks for a new maze, or races again.
+
+### Files
+Everything is in `src/worlds/usaco/`:
+- `maze.ts`: the maze, the generator, both solvers, and E.
+- `race.ts`: pacing, edits, and the readout the page subscribes to.
+- `cube.ts`: splits the shelf cube's joined gold mesh into its faces, by connected pieces, plus the hinge maths.
+- `Scene.tsx`: the unfold, the boards, the glows and picking.
+- `index.tsx`: the column, headline, captions, numbers and "Show the math".
+- `usaco.css`: the world's own styles.
+
+Shared files touched: `App.tsx` (worlds map and COLUMN), `Stage.tsx` (mounts `<Usaco>`), `exhibits.ts` and `site.ts` (Platinum).
+
+### Camera
+The world uses the default world camera. No custom camera hook was written. The Formula Slug branch is adding a "world provides its own camera" hook to `Rig.tsx`: reuse it once it is on `main`. Until then the boards are fitted to whatever part of the screen the page leaves free (`race.frame`).
+
+### Checks so far
+- `npm run build`: 0 errors, 0 warnings.
+- The C++ snippet in "Show the math" compiles with clang++ `-std=c++17 -Wall` and matches the TS Dijkstra on 6 mazes.
+- Both solvers agree with a brute relaxation on 15 mazes.
+- Screenshots: desktop 1440×900 and phone 390×844, at full quality (`__pace.level === 0`), including reduced motion.
+- Not measured: the frame rate on real hardware at pace levels 0 and 1.
+
+### Open issues
+- `public/resume.pdf` still says "USACO Gold (2023–2025)". Its source is not in this repo, so the owner must update it.
+- On close, the boards fold back first, then ride with the cube to the shelf.
+
+### Ground rules
+- Don't merge or push until the owner approves the screenshots and the live page.
+- Commit as the owner only, with no co-author or "generated with" lines.
