@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import { Quaternion, Vector3 } from 'three';
-import { cuts, FEATURES, rows } from './layout';
+import { CHAIN, cuts, FEATURES, heightOf, rows, strikeX } from './layout';
 
 /**
  * One number runs the whole story. The column of text sets `p` as it scrolls: 0 is the tape, 1 the surface, 2 to 3 the
@@ -68,6 +68,36 @@ export function kept(cut: number[], lo = [0, 0, 0], hi = [0, 0, 0]) {
     else lo[s.axis] += (Math.max(lo[s.axis], s.at) - lo[s.axis]) * cut[k];
   });
   return { lo, hi };
+}
+
+/**
+ * Each cut is a blade of glass standing where the real tree cut. It slides in edge first from behind the field toward the
+ * viewer, and the trades on the side it throws away go dark as its edge passes them. All in the field's own coordinates.
+ */
+export const BLADE = { back: CHAIN.z[0] - 0.3, front: CHAIN.z[1] + 0.3, thick: 0.032, floor: 0.02 };
+const DEPTH_OF_BLADE = BLADE.front - BLADE.back;
+export const blades = STEPS.map((s, k) => {
+  // The box the earlier cuts leave, which this blade spans.
+  const before = kept(STEPS.map((_, n) => (n < k ? 1 : 0)));
+  // Across strike the blade stands upright; by size it lies level at that height.
+  const upright = s.axis === 2;
+  const span: [number, number] = upright
+    ? [BLADE.floor, heightOf(Math.min(before.hi[0], 6.2)) + 0.25]
+    : [strikeX(Math.max(before.lo[2], -0.2)) - 0.08, strikeX(Math.min(before.hi[2], 0.36)) + 0.08];
+  return { upright, at: upright ? strikeX(s.at) : BLADE.floor + heightOf(s.at), span, depth: DEPTH_OF_BLADE };
+});
+/** How far forward the blade's leading edge has come, from how far its cut has gone. */
+export const leadOf = (amount: number) => BLADE.back + amount * DEPTH_OF_BLADE;
+/** How clearly each blade shows: it fades in as it enters, steps back as later blades arrive, and quietens when the red appears. */
+export function bladeShow(ph: ReturnType<typeof phases>, k: number) {
+  const later = ph.cut.slice(k + 1).reduce((m, v) => Math.max(m, v), 0);
+  return smooth(0, 0.12, ph.cut[k]) * (1 - 0.45 * later) * (1 - 0.45 * ph.red) * ph.space;
+}
+/** Whether cut `k`, `amount` of the way in, has set aside a trade with these features standing at depth `z`. */
+export function setAside(k: number, amount: number, feat: ArrayLike<number>, z: number) {
+  const s = STEPS[k];
+  const side = s.keepBelow ? feat[s.axis] > s.at : feat[s.axis] < s.at;
+  return side && amount > 0 && z < leadOf(amount);
 }
 
 /** A camera for each chapter, circling a point in front of the wall: what it looks at, from which side, how high, how far, and its lens. */

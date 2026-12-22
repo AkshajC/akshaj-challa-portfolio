@@ -1,14 +1,14 @@
-import { useFrame } from '@react-three/fiber';
+import { useFrame, useThree } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, type DirectionalLight, DoubleSide, type Group, InstancedMesh, MathUtils, Matrix4, type Mesh, MeshPhysicalMaterial,
+  BoxGeometry, BufferAttribute, BufferGeometry, Color, type DirectionalLight, type Group, InstancedMesh, MathUtils, Matrix4, type Mesh, MeshPhysicalMaterial,
   MeshStandardMaterial, Object3D, type Texture, Vector3,
 } from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { get, motion, spring, step } from '../../gallery/state';
+import { get, motion, pace, spring, step } from '../../gallery/state';
 import { noise } from '../../gallery/stone';
-import { CHAIN, heightOf, ORIGIN, RAIL, relief, RELIEF, strikeX } from './layout';
-import { kept, phases, publish, settled, smooth, story, subject, VIEWS } from './story';
+import { ORIGIN, RAIL, relief, RELIEF, strikeX } from './layout';
+import { BLADE, blades, bladeShow, leadOf, phases, publish, settled, smooth, story, subject, VIEWS } from './story';
 
 const { lerp } = MathUtils;
 /** How quickly the scene catches up with the page, and how quickly a drag turns the surface. */
@@ -28,19 +28,20 @@ roughnessFactor *= 0.86 + 0.22 * noise(vMill.xz * vec2(1.3, 9.0)) + 0.12 * fine 
 /** A metal that knows where it is in the world, for tool marks and for dimming what the cuts set aside. */
 function machined(color: string, roughness: number, env: Texture, marks: string, lines = 0) {
   const m = new MeshStandardMaterial({ color, metalness: 1, roughness, envMap: env });
-  const uniforms = { uX: { value: new Vector3(-99, 99, 0) }, uFade: { value: 1 } };
+  const uniforms = { uX: { value: new Vector3(-99, 99, 0) }, uFade: { value: 1 }, uLead: { value: -99 } };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nvarying vec3 vMill;\nvarying float vLevel;')
       .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvMill = (modelMatrix * vec4(transformed, 1.0)).xyz;\nvLevel = transformed.y;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vMill;\nvarying float vLevel;\nuniform vec3 uX;\nuniform float uFade;\n${noise}`)
+      .replace('#include <common>', `#include <common>\nvarying vec3 vMill;\nvarying float vLevel;\nuniform vec3 uX;\nuniform float uFade, uLead;\n${noise}`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${marks}`)
       .replace(
         '#include <opaque_fragment>',
-        `// Ground outside the cuts' box, across strike, falls into shade.
+        `// Ground outside the cuts' box, across strike, falls into shade once the blade's edge has passed it.
 float outside = 1.0 - smoothstep(-0.02, 0.02, vMill.x - uX.x) * smoothstep(-0.02, 0.02, uX.y - vMill.x);
+outside *= 1.0 - smoothstep(uLead - 0.06, uLead + 0.06, vMill.z);
 outgoingLight *= mix(1.0, 0.22, outside * uX.z) * uFade;
 ${lines > 0 ? `// A fine engraved line at the foot of each terrace, the mark a milling pass leaves.
 float level = (vLevel - ${PLATE.toFixed(3)}) / ${lines.toFixed(3)};
@@ -93,32 +94,60 @@ function reliefGeometry() {
   return g;
 }
 
-/** Glass for the cuts: clear in the middle, brighter toward its edges and at a glancing angle. */
-function glass(env: Texture) {
-  const m = new MeshPhysicalMaterial({ color: '#e4eef0', roughness: 0.04, metalness: 0, envMap: env, envMapIntensity: 0.6, transparent: true, side: DoubleSide, depthWrite: false });
-  const uniforms = { uSize: { value: [1, 1] }, uShow: { value: 0 }, uFoot: { value: 0 } };
+/** Where the light comes from, and the direction toward it. */
+const LAMP = [-4.6, 2.3, -3.4];
+const toLamp = new Vector3(...LAMP).normalize();
+
+/**
+ * A blade of real glass for one cut: a thick slab that bends and tints what is behind it, with edges that catch the light
+ * and, where an upright blade stands on the surface, a bright line at its foot.
+ */
+function glass(env: Texture, b: (typeof blades)[number]) {
+  const m = new MeshPhysicalMaterial({
+    color: '#f4fbf9', roughness: 0.035, metalness: 0, envMap: env, envMapIntensity: 1.5, specularIntensity: 1,
+    transmission: 1, thickness: 0.12, ior: 1.5, attenuationColor: new Color('#cdeee5'), attenuationDistance: 1.4,
+    transparent: true, depthWrite: false,
+  });
+  const [long, thick] = [b.span[1] - b.span[0], BLADE.thick];
+  const size = b.upright ? [thick, long, b.depth] : [long, thick, b.depth];
+  const uniforms = {
+    uShow: { value: 0 },
+    uHalf: { value: new Vector3(size[0] / 2, size[1] / 2, size[2] / 2) },
+    uThin: { value: b.upright ? 0 : 1 },
+    uFoot: { value: b.upright ? 1 : 0 },
+    uSolid: { value: 1 },
+    uLamp: { value: toLamp },
+  };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, uniforms);
-    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vPane;').replace('#include <uv_vertex>', '#include <uv_vertex>\nvPane = uv;');
+    s.vertexShader = s.vertexShader
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLocal, vWN;')
+      .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvWN = normalize(mat3(modelMatrix) * objectNormal);')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLocal = position;');
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 vPane;\nuniform vec2 uSize;\nuniform float uShow, uFoot;')
+      .replace('#include <common>', '#include <common>\nvarying vec3 vLocal, vWN;\nuniform vec3 uHalf, uLamp;\nuniform float uShow, uThin, uFoot, uSolid;')
       .replace(
         '#include <opaque_fragment>',
         `{
-  vec2 m = min(vPane, 1.0 - vPane) * uSize;
-  float rim = 1.0 - smoothstep(0.004, 0.011, min(m.x, m.y));
-  float bevel = 1.0 - smoothstep(0.011, 0.05, min(m.x, m.y));
+  // How far in from the blade's outer edge, across its two long sides.
+  vec3 q = abs(vLocal);
+  vec2 in2 = uThin < 0.5 ? uHalf.yz - q.yz : uHalf.xz - q.xz;
+  float inward = min(in2.x, in2.y);
+  float rim = 1.0 - smoothstep(0.0, 0.009, inward);
+  float bevel = 1.0 - smoothstep(0.014, 0.07, inward);
   float facing = abs(dot(normalize(normal), normalize(vViewPosition)));
   float fresnel = pow(1.0 - facing, 5.0);
-  // Where an upright pane stands on the surface, light gathers in a thin bright line.
-  float foot = (1.0 - smoothstep(0.0, 0.035, vPane.y * uSize.y)) * uFoot;
-  outgoingLight += vec3(0.86, 0.95, 1.0) * (rim * 1.4 + bevel * 0.12 + foot * 1.8);
-  diffuseColor.a = uShow * clamp(0.035 + fresnel * 0.22 + rim * 0.85 + bevel * 0.08 + foot * 0.8, 0.0, 1.0);
+  // Edges turned toward the lamp catch it.
+  float lit = pow(max(dot(normalize(vWN), uLamp), 0.0), 2.0);
+  float foot = uFoot * (1.0 - smoothstep(0.0, 0.03, vLocal.y + uHalf.y));
+  outgoingLight += vec3(0.8, 0.97, 0.93) * (rim * (0.4 + 2.2 * lit) + bevel * 0.06 + fresnel * 0.08 + foot * 1.6);
+  diffuseColor.a = uShow * clamp(mix(0.07, 0.6, uSolid) + fresnel * 0.35 + rim + bevel * 0.15 + foot, 0.0, 1.0);
 }
 #include <opaque_fragment>`,
       );
   };
-  return { material: m, uniforms };
+  m.customProgramCacheKey = () => `scanner-blade-${b.upright ? 'up' : 'flat'}`;
+  return { material: m, uniforms, geometry: new RoundedBoxGeometry(size[0], size[1], size[2], 2, thick * 0.45) };
 }
 
 export function Story({ env }: { env: Texture }) {
@@ -127,20 +156,27 @@ export function Story({ env }: { env: Texture }) {
   const rail = useRef<Group>(null);
   const land = useRef<Mesh>(null);
   const panes = useRef<(Mesh | null)[]>([]);
+  const gl = useThree((t) => t.gl);
 
   const parts = useMemo(() => {
     const rail = machined('#24272c', 0.36, env, milled('x', 900));
     const guide = new MeshStandardMaterial({ color: '#d6d9de', metalness: 1, roughness: 0.16, envMap: env });
     const land = machined('#aeb3ba', 0.26, env, milled('z', 620), RELIEF.terrace);
     land.material.envMapIntensity = 0.55;
-    const panes = subject.steps.map(() => glass(env));
+    const panes = blades.map((b) => glass(env, b));
     // Hour marks along the rail's front edge. They slide with the trades.
     const ticks = new InstancedMesh(new BoxGeometry(0.012, 0.004, 0.07), new MeshStandardMaterial({ color: '#e9e2d4', roughness: 0.5, metalness: 0 }), 8);
     return { rail, guide, land, panes, ticks, relief: reliefGeometry() };
   }, [env]);
-  useEffect(() => () => parts.relief.dispose(), [parts]);
+  useEffect(() => () => (parts.relief.dispose(), parts.panes.forEach((p) => p.geometry.dispose())), [parts]);
+  // The glass bends a copy of the scene behind it. Half size is plenty for something seen through glass.
+  useEffect(() => {
+    const was = gl.transmissionResolutionScale;
+    gl.transmissionResolutionScale = 0.5;
+    return () => void (gl.transmissionResolutionScale = was);
+  }, [gl]);
 
-  const work = useMemo(() => ({ lo: [0, 0, 0], hi: [0, 0, 0], before: { lo: [0, 0, 0], hi: [0, 0, 0] }, tick: new Object3D(), cuts: -1 }), []);
+  const work = useMemo(() => ({ tick: new Object3D(), cuts: -1, solid: true }), []);
 
   // Before the rig, so the camera it reads is this frame's.
   useFrame((_, delta) => {
@@ -208,51 +244,35 @@ export function Story({ env }: { env: Texture }) {
       land.current.scale.y = Math.max(0.02, smooth(0.15, 1, ph.chain)) * (1 - 0.85 * ph.space);
     }
 
-    // ---- the cuts, each a pane of glass sweeping in from the side it throws away
-    const before = work.before;
+    // ---- the cuts: each a blade of glass sliding in edge first, from behind the field toward the viewer
+    // At the lighter paces the glass stops bending the scene behind it and is drawn as clear, edged glass.
+    const solid = pace.level === 0;
     ph.cut.forEach((amount, k) => {
       const pane = panes.current[k];
       if (!pane) return;
-      const step = subject.steps[k];
-      const was = ph.cut.map((v, n) => (n < k ? v : 0));
-      kept(was, before.lo, before.hi);
-      const now = ph.cut.map((v, n) => (n <= k ? v : 0));
-      const { lo, hi } = kept(now, work.lo, work.hi);
-      const at = step.keepBelow ? hi[step.axis] : lo[step.axis];
-      const glassy = parts.panes[k].uniforms;
-      // The newest pane is the clearest; the earlier ones step back.
-      const later = ph.cut.slice(k + 1).reduce((s, v) => Math.max(s, v), 0);
-      glassy.uShow.value = smooth(0, 0.25, amount) * (1 - 0.55 * later) * (1 - 0.5 * ph.red) * ph.space;
-      pane.visible = glassy.uShow.value > 0.002;
+      const glassy = parts.panes[k];
+      if (solid !== work.solid) glassy.material.transmission = solid ? 1 : 0;
+      glassy.uniforms.uSolid.value = solid ? 1 : 0;
+      glassy.uniforms.uShow.value = bladeShow(ph, k);
+      pane.visible = glassy.uniforms.uShow.value > 0.002;
       if (!pane.visible) return;
-      const [zLo, zHi] = [CHAIN.z[0] - 0.2, CHAIN.z[1] + 0.2];
-      const floor = 0.02;
-      if (step.axis === 2) {
-        // Across strike: an upright pane.
-        const [yLo, yHi] = [floor, heightOf(Math.min(before.hi[0], 6.2)) + 0.25];
-        pane.position.set(strikeX(at), (yLo + yHi) / 2, (zLo + zHi) / 2);
-        pane.rotation.set(0, Math.PI / 2, 0);
-        pane.scale.set(zHi - zLo, yHi - yLo, 1);
-        glassy.uSize.value = [zHi - zLo, yHi - yLo];
-        glassy.uFoot.value = 1;
-      } else {
-        // By size: a level pane at that height.
-        const [xLo, xHi] = [strikeX(Math.max(before.lo[2], -0.2)) - 0.08, strikeX(Math.min(before.hi[2], 0.36)) + 0.08];
-        pane.position.set((xLo + xHi) / 2, floor + heightOf(at), (zLo + zHi) / 2);
-        pane.rotation.set(-Math.PI / 2, 0, 0);
-        pane.scale.set(xHi - xLo, zHi - zLo, 1);
-        glassy.uSize.value = [xHi - xLo, zHi - zLo];
-        glassy.uFoot.value = 0;
-      }
+      const b = blades[k];
+      const middle = (b.span[0] + b.span[1]) / 2;
+      const z = leadOf(amount) - b.depth / 2;
+      if (b.upright) pane.position.set(b.at, middle, z);
+      else pane.position.set(middle, b.at, z);
     });
-    // The ground outside the box falls into shade, across strike.
-    const { lo, hi } = kept(ph.cut, work.lo, work.hi);
-    parts.land.uniforms.uX.value.set(ORIGIN[0] + strikeX(lo[2]), ORIGIN[0] + strikeX(hi[2]), ph.space * (1 - ph.red * 0.6));
+    work.solid = solid;
+    // Across strike, the ground the blade throws away falls into shade as its edge passes.
+    const strike = subject.steps.findIndex((s) => s.axis === 2);
+    const cutX = strike >= 0 && ph.cut[strike] > 0;
+    parts.land.uniforms.uX.value.set(cutX ? ORIGIN[0] + strikeX(subject.steps[strike].at) : -99, 99, ph.space * (1 - ph.red * 0.6));
+    parts.land.uniforms.uLead.value = ORIGIN[2] + (cutX ? leadOf(ph.cut[strike]) : -99);
     const made = ph.cut.filter((v) => v > 0.5).length;
     if (made !== work.cuts) publish({ cuts: (work.cuts = made) });
   }, -3);
 
-  const lamp = useMemo(() => new Vector3(ORIGIN[0] - 4.6, ORIGIN[1] + 2.3, ORIGIN[2] - 3.4), []);
+  const lamp = useMemo(() => new Vector3(ORIGIN[0] + LAMP[0], ORIGIN[1] + LAMP[1], ORIGIN[2] + LAMP[2]), []);
   return (
     <>
       <directionalLight
@@ -293,9 +313,7 @@ export function Story({ env }: { env: Texture }) {
         </group>
         <mesh ref={land} geometry={parts.relief} material={parts.land.material} receiveShadow castShadow visible={false} />
         {parts.panes.map((p, k) => (
-          <mesh key={k} ref={(m) => void (panes.current[k] = m)} material={p.material} visible={false} renderOrder={2}>
-            <planeGeometry args={[1, 1]} />
-          </mesh>
+          <mesh key={k} ref={(m) => void (panes.current[k] = m)} geometry={p.geometry} material={p.material} visible={false} renderOrder={2} />
         ))}
       </group>
     </>

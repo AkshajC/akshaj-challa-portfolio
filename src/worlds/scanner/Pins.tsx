@@ -2,7 +2,7 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import {
   BufferAttribute, CylinderGeometry, IcosahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, type Mesh, MeshDepthMaterial,
-  MeshStandardMaterial, type Object3D, type PerspectiveCamera, type Texture, Vector3,
+  MeshStandardMaterial, type Object3D, type PerspectiveCamera, type Texture, Vector3, Vector4,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import poses from '../../gallery/poses.json';
@@ -10,7 +10,7 @@ import { get, motion, step } from '../../gallery/state';
 import {
   CHAIN, DAYS, DEPTH, expiryZ, FLAGGED, headOf, heightOf, lane, MONEYNESS, N, ORIGIN, PREMIUM, RAIL, relief, rows, strikeX, STUD, TIME, tray, VOL_OI,
 } from './layout';
-import { kept, phases, publish, smooth, story, subject } from './story';
+import { blades, bladeShow, leadOf, phases, publish, setAside, smooth, story, subject } from './story';
 
 /** The trays sit on the tray's top face. Made once, not every frame. */
 const LIFT = new Matrix4().makeTranslation(0, poses.tray[1] - 0.02, 0);
@@ -18,6 +18,8 @@ const LIFT = new Matrix4().makeTranslation(0, poses.tray[1] - 0.02, 0);
 const [DAY, SLOW] = [70, 0.08];
 /** The relief's plate is this thick; the pins stand on top of it. */
 const PLATE_TOP = 0.035;
+/** How many glass blades cut the field. */
+const CUTS = blades.length;
 /** Fingers are less exact than a mouse. */
 const coarse = typeof matchMedia === 'undefined' ? null : matchMedia('(pointer: coarse)');
 
@@ -47,9 +49,11 @@ attribute vec3 aTray, aRiver, aFeat;
 attribute vec4 aChain;
 attribute vec2 aInfo; // rank by how unusual, average cuts to be alone
 uniform mat4 uTray;
-uniform vec3 uOrigin, uLo, uHi;
+uniform vec3 uOrigin;
+uniform vec4 uRule[${CUTS}]; // for each cut: which feature, where, whether it keeps what is below, how far its blade has come
 uniform float uSpread, uClock, uChain, uSpace, uRelief, uRed, uAlone, uFocus, uHover, uTime;
 varying float vHeat, vFade, vPart, vField, vLit;
+varying vec3 vQ;
 float ease(float v) { v = clamp(v, 0.0, 1.0); return v * v * (3.0 - 2.0 * v); }
 void pin(out vec3 P, out vec3 Nrm) {
   float id = float(gl_InstanceID);
@@ -80,9 +84,14 @@ void pin(out vec3 P, out vec3 Nrm) {
   vec3 base = mix((uTray * vec4(aTray.x, 0.0, aTray.y, 1.0)).xyz, mix(rb, cb, c), m) + arc;
   vec3 top = mix((uTray * vec4(aTray.x, aTray.z, aTray.y, 1.0)).xyz, mix(rb + vec3(sway, aRiver.z * grow, 0.0), cb + vec3(0.0, tall, 0.0), c), m) + arc;
 
-  // Trades the cuts have set aside go dark; the flagged ones stay lit.
-  bvec3 below = lessThan(aFeat, uLo), above = greaterThan(aFeat, uHi);
-  float out_ = (any(below) || any(above)) ? 1.0 : 0.0;
+  // Trades a cut sets aside go dark as its blade's edge passes them; the flagged ones stay lit.
+  float out_ = 0.0;
+  for (int k = 0; k < ${CUTS}; k++) {
+    vec4 r = uRule[k];
+    float f = aFeat[int(r.x)];
+    float side = r.z > 0.5 ? step(r.y, f) : step(f, r.y);
+    out_ = max(out_, side * (1.0 - smoothstep(r.w - 0.05, r.w + 0.05, aChain.y)));
+  }
   vFade = out_ * (1.0 - heat);
   vHeat = mix(first, heat, m);
   vPart = aPart;
@@ -108,6 +117,7 @@ void pin(out vec3 P, out vec3 Nrm) {
     P = base + dir * len * s + (side * position.x + back * position.z) * r;
     Nrm = side * normal.x + back * normal.z;
   }
+  vQ = P - uOrigin;
 }
 `;
 
@@ -145,8 +155,9 @@ export function Pins({ trayRef, env }: { trayRef: React.RefObject<Object3D | nul
     () => ({
       uTray: { value: new Matrix4() },
       uOrigin: { value: new Vector3(...ORIGIN) },
-      uLo: { value: new Vector3(-99, -99, -99) },
-      uHi: { value: new Vector3(99, 99, 99) },
+      uRule: { value: blades.map(() => new Vector4(0, 0, 0, -99)) },
+      uBlade: { value: blades.map(() => new Vector4()) },
+      uSpan: { value: blades.map(() => new Vector4()) },
       uSpread: { value: 0 },
       uClock: { value: story.clock },
       uChain: { value: 0 },
@@ -171,7 +182,10 @@ export function Pins({ trayRef, env }: { trayRef: React.RefObject<Object3D | nul
         .replace('#include <beginnormal_vertex>', 'vec3 pinP, pinN;\npin(pinP, pinN);\nvec3 objectNormal = pinN;')
         .replace('#include <begin_vertex>', 'vec3 transformed = pinP;');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform float uLight;\nvarying float vHeat, vFade, vPart, vField, vLit;')
+        .replace(
+          '#include <common>',
+          `#include <common>\nuniform float uLight;\nuniform vec4 uBlade[${CUTS}], uSpan[${CUTS}];\nvarying float vHeat, vFade, vPart, vField, vLit;\nvarying vec3 vQ;`,
+        )
         .replace(
           '#include <color_fragment>',
           `#include <color_fragment>
@@ -191,6 +205,17 @@ float core = pow(clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.
 vec3 glow = vec3(1.0, 0.03, 0.008) * mix(0.12, 1.6 + 22.0 * core, vPart);
 outgoingLight += mix(diffuseColor.rgb * 0.22, glow, vField) * vHeat;
 outgoingLight *= uLight * (1.0 - 0.9 * vFade) * mix(1.12, 1.0, vField);
+// Where a blade of glass passes through a pin, light caught in the glass rings the steel.
+float glint = 0.0;
+for (int k = 0; k < ${CUTS}; k++) {
+  vec4 b = uBlade[k];
+  vec4 s = uSpan[k];
+  float d = b.x > 0.5 ? vQ.x - b.y : vQ.y - b.y;
+  float o = b.x > 0.5 ? vQ.y : vQ.x;
+  float inside = step(s.x, o) * step(o, s.y) * step(s.z, vQ.z) * step(vQ.z, s.w);
+  glint += (1.0 - smoothstep(0.016, 0.045, abs(d))) * inside * b.z;
+}
+outgoingLight += vec3(0.78, 0.97, 0.92) * min(glint, 1.0) * 0.85 * (1.0 - 0.75 * vFade);
 #include <opaque_fragment>`,
         );
     };
@@ -206,7 +231,7 @@ outgoingLight *= uLight * (1.0 - 0.9 * vFade) * mix(1.12, 1.0, vField);
     return [m, d];
   }, [env, uniforms]);
 
-  const work = useMemo(() => ({ lo: [0, 0, 0], hi: [0, 0, 0], at: new Vector3(), slow: 0, frames: 0 }), []);
+  const work = useMemo(() => ({ at: new Vector3(), slow: 0, feat: [0, 0, 0] }), []);
 
   useFrame((_, delta) => {
     const dt = step(delta);
@@ -233,11 +258,14 @@ outgoingLight *= uLight * (1.0 - 0.9 * vFade) * mix(1.12, 1.0, vField);
     uniforms.uRed.value = ph.red;
     uniforms.uAlone.value = ph.cut.at(-1) ?? 0;
     uniforms.uFocus.value = ph.space * (1 - ph.red);
-    const { lo, hi } = kept(ph.cut, work.lo, work.hi);
-    // Before the cuts nothing is set aside.
-    const cutting = ph.space > 0.5;
-    uniforms.uLo.value.set(cutting ? lo[0] : -99, cutting ? lo[1] : -99, cutting ? lo[2] : -99);
-    uniforms.uHi.value.set(cutting ? hi[0] : 99, cutting ? hi[1] : 99, cutting ? hi[2] : 99);
+    // Each blade: the rule it cuts by, where its edge has reached, and where it stands, for the glint.
+    blades.forEach((b, k) => {
+      const s = subject.steps[k];
+      const lead = leadOf(ph.cut[k]);
+      uniforms.uRule.value[k].set(s.axis, s.at, s.keepBelow ? 1 : 0, ph.cut[k] > 0 ? lead : -99);
+      uniforms.uBlade.value[k].set(b.upright ? 1 : 0, b.at, bladeShow(ph, k), 0);
+      uniforms.uSpan.value[k].set(b.span[0], b.span[1], lead - b.depth, lead);
+    });
     if (!motion.still) uniforms.uTime.value += dt;
     material.envMapIntensity = 0.25 + motion.weight[0] * 1.7 * (1 - spread) + spread * 2.2;
 
@@ -272,7 +300,10 @@ outgoingLight *= uLight * (1.0 - 0.9 * vFade) * mix(1.12, 1.0, vField);
       const reach = coarse?.matches ? 22 : 12;
       for (let i = 0; i < N; i++) {
         // In the cuts, only trades still in play, or flagged, can be picked.
-        if (settledCuts && i >= FLAGGED && i !== subject.row && (rows[i][PREMIUM] < lo[0] || rows[i][PREMIUM] > hi[0] || rows[i][VOL_OI] < lo[1] || rows[i][VOL_OI] > hi[1] || rows[i][MONEYNESS] < lo[2] || rows[i][MONEYNESS] > hi[2])) continue;
+        if (settledCuts && i >= FLAGGED && i !== subject.row) {
+          [work.feat[0], work.feat[1], work.feat[2]] = [rows[i][PREMIUM], rows[i][VOL_OI], rows[i][MONEYNESS]];
+          if (ph.cut.some((amount, k) => setAside(k, amount, work.feat, chain[i * 4 + 1]))) continue;
+        }
         const p = place(i);
         if (!p) continue;
         const d = Math.hypot(p.x - story.pointer.x, p.y - story.pointer.y);
