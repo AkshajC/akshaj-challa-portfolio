@@ -55,13 +55,13 @@
   .rail a { position: relative; flex: 0 0 var(--tile); }
   .rail a:focus-visible { outline: none; }
   .rail a:focus-visible .label strong { text-decoration: underline 2px; text-underline-offset: 0.3em; }
-  .label { position: absolute; top: 71.5%; left: 14%; right: 6%; display: grid; gap: 0.3rem; font-size: 0.9375rem; line-height: 1.35; transition: opacity 220ms ease; }
+  .label { position: absolute; top: var(--label-top, 71.5%); left: 14%; right: 6%; display: grid; gap: 0.3rem; font-size: 0.9375rem; line-height: 1.35; transition: opacity 220ms ease; }
   .label strong { font-size: 1.0625rem; font-weight: 650; }
   .label > span { color: var(--color-ash); opacity: 0; transform: translateY(-4px); transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); text-wrap: balance; }
   .rail a[data-lit] .label > span { opacity: 1; transform: none; }
   .rail a[data-dim] .label { opacity: 0.45; }
   .intro { position: absolute; left: clamp(1.25rem, 2.8vw, 2.5rem); bottom: clamp(1.5rem, 4.4vh, 2.75rem); right: 1.25rem; display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem 3rem; pointer-events: none; transition: opacity 200ms ease; }
-  .intro h1 { font-size: clamp(2.5rem, 5.4vw, 5.25rem); white-space: nowrap; }
+  .intro h1 { font-size: clamp(2.5rem, min(5.4vw, 10vh), 5.25rem); white-space: nowrap; }
   .intro p { max-width: 34ch; font-size: 1.125rem; line-height: 1.4; padding-right: clamp(0rem, 1.6vw, 1.25rem); text-wrap: pretty; }
   .gallery[data-open] :is(.hall, .intro) { opacity: 0; }
 
