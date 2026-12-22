@@ -121,15 +121,18 @@ The world is "Two ways out", picked from three pitched concepts. The alcove's ma
 - **Try every route:** a depth-first search over every simple path. It stops counting at 2,000,000 steps and says so.
 - **Closest first:** Dijkstra with a binary heap.
 
-The step counts are real, computed in the browser on the maze shown. The visitor draws walls or mud, picks 8, 12 or 16 squares a side, asks for a new maze, or races again.
+The step counts are real, computed in the browser on the maze shown. The visitor draws walls or mud, picks 8, 12 or 16 squares a side, asks for a new maze, or watches again.
+
+There is no write-up. The story is a timed walkthrough of 10 short lines (`walkthrough.ts`), each tied to a moment of the race; the race only moves as far as the current line allows. Dots, back, next and pause let the visitor reread or skip. Going back replays both solvers to the exact step counts noted when that line began. With reduced motion nothing plays on its own: each next shows its moment already reached. After an edit the walkthrough picks up at line 3, the race itself. Anything technical lives in "Show the math"; the column holds only the title, the controls and one details line.
 
 ### Files
 Everything is in `src/worlds/usaco/`:
 - `maze.ts`: the maze, the generator, both solvers, and E.
-- `race.ts`: pacing, edits, and the readout the page subscribes to.
+- `walkthrough.ts`: the 10 narration lines, how long each holds, and what the boards do while it shows.
+- `race.ts`: steps the race through the walkthrough (play, pause, back, next, replay), edits, and the readout the page subscribes to.
 - `cube.ts`: splits the shelf cube's joined gold mesh into its faces, by connected pieces, plus the hinge maths.
 - `Scene.tsx`: the unfold, the boards, the glows and picking.
-- `index.tsx`: the column, headline, captions, numbers and "Show the math".
+- `index.tsx`: the column, headline, narration and its controls, numbers and "Show the math".
 - `usaco.css`: the world's own styles.
 
 Shared files touched: `App.tsx` (worlds map and COLUMN), `Stage.tsx` (mounts `<Usaco>`), `exhibits.ts` and `site.ts` (Platinum).

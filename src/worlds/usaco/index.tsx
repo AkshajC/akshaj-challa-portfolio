@@ -3,7 +3,8 @@ import { bySlug, exhibits } from '../../content/exhibits';
 import { pace } from '../../gallery/state';
 import { Back } from '../../gallery/WriteUp';
 import { CAP, edges, MUD_COST, WALL } from './maze';
-import { newMaze, paint, race, release, restart, SIZES, setSize, setTool, strokeFrom, useRace } from './race';
+import { back, jump, newMaze, next, paint, pause, race, release, restart, SIZES, setSize, setTool, strokeFrom, useRace } from './race';
+import { BEATS, WAITING_LINE } from './walkthrough';
 import './usaco.css';
 
 const exhibit = exhibits[bySlug('usaco')];
@@ -104,27 +105,15 @@ export default function UsacoWorld() {
       <article ref={column} className="writeup usaco-col">
         <Back />
         <h1 tabIndex={-1} data-title>{exhibit.name}</h1>
-        <p className="role">{exhibit.role}<br />{exhibit.dates}</p>
-        <p className="summary">{exhibit.summary}</p>
         <Tools />
-        <section className="usaco-words">
-          <h2>What you're watching</h2>
-          <p>Both sides answer one question: what is the quickest way from the blue light to the gold one? A square of open ground takes 1 second to cross. Mud takes {MUD_COST}.</p>
-          <p>The left side tries every route there is and keeps the quickest. The right side always works outward from the closest square it hasn't finished, so the first time it reaches the exit, no other route can beat the one it has.</p>
-          <p>Both are after the same answer. One does far less work, and the gap grows fast as the maze grows.</p>
-          <h2>Why it's here</h2>
-          <p>The USA Computing Olympiad has four divisions: Bronze, Silver, Gold and Platinum. You move up by beating a contest's cutoff score. A maze with slow ground is a Gold-level problem, the kind I had to master to reach Platinum. Platinum problems stack several ideas like this one, so this page shows one on its own.</p>
-          <h2>The terms</h2>
-          <p>The left side is brute force: a depth-first search over every simple path, and the number of those grows exponentially with the size of the grid. The right side is Dijkstra's algorithm with a priority queue, which takes O((V + E) log V) time. If every square cost the same, breadth-first search would do. The mud's extra cost is what calls for Dijkstra.</p>
-          <p className="hint">The step counts are real: both sides run in your browser, on the maze you see.</p>
-        </section>
+        <p className="usaco-details">{exhibit.role} · {exhibit.dates}</p>
       </article>
 
       <div ref={stage} className="usaco-stage">
         <div ref={area} className="area usaco-area" />
         <div ref={head} className="usaco-head">
           <h2 className="usaco-headline">Two ways through the same maze. Reaching Platinum meant mastering the fast one.</h2>
-          <Caption />
+          <Narration />
         </div>
         <Labels />
         <div ref={nums} className="usaco-foot">
@@ -146,10 +135,6 @@ function Tools() {
   return (
     <section className="usaco-tools" aria-label="Change the maze">
       <h2>Try it</h2>
-      <p className="hint">
-        <span className="by-mouse">Click or drag on either maze to draw.</span>
-        <span className="by-touch">Tap or drag on either maze to draw.</span> Drawing over what's already there clears it. Both sides start again when you let go.
-      </p>
       <div className="usaco-row">
         <span className="usaco-row-name" id="usaco-draw">Draw</span>
         <div className="steps usaco-steps" role="group" aria-labelledby="usaco-draw">
@@ -169,52 +154,73 @@ function Tools() {
       </div>
       <div className="usaco-actions">
         <button type="button" className="quiet" onClick={newMaze}>New maze</button>
-        <button type="button" className="quiet" onClick={() => restart()}>Race again</button>
+        <button type="button" className="quiet" onClick={() => restart()}>Watch again</button>
       </div>
     </section>
   );
 }
 
-/** One short line at a time, saying what is happening, fading as it changes. */
-function Caption() {
+/**
+ * The walkthrough: one short line at a time, tied to what the boards are doing. The old line fades out as the next comes
+ * in. Dots show where it is; back, next and the dots replay or skip ahead, and pause holds the boards and the words.
+ */
+function Narration() {
   const r = useRace((x) => x);
-  const [late, setLate] = useState(false);
-  const key = `${r.phase}${r.smartDone}${r.naiveDone}`;
-  // A beat holds a few seconds before the next line about it.
+  const waiting = r.phase === 'waiting';
+  const line = waiting ? WAITING_LINE : BEATS[r.beat].say(r);
+  const [lines, setLines] = useState({ now: line, was: '', n: 0 });
+  if (line !== lines.now) setLines({ now: line, was: lines.now, n: lines.n + 1 });
+
+  // The line showing fills its dot as it holds.
+  const dots = useRef<HTMLOListElement>(null);
   useEffect(() => {
-    setLate(false);
-    const t = setTimeout(() => setLate(true), r.phase === 'done' ? 5200 : 2800);
-    return () => clearTimeout(t);
-  }, [key, r.phase]);
+    let raf = 0;
+    let shown = '';
+    const loop = () => {
+      raf = requestAnimationFrame(loop);
+      const hold = BEATS[race.beat].hold;
+      const p = race.still || !Number.isFinite(hold) ? 1 : Math.min(1, race.t / hold);
+      const v = `${race.beat}:${p.toFixed(3)}`;
+      if (v === shown) return;
+      shown = v;
+      dots.current?.querySelectorAll('button').forEach((b, i) => b.style.setProperty('--p', i === race.beat ? p.toFixed(3) : ''));
+    };
+    loop();
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
-  const secs = (v: number) => `${count.format(v)} seconds`;
-  let line = '';
-  let more = '';
-  if (r.phase === 'intro') line = 'The maze from the shelf opens into two copies of the same maze.';
-  else if (r.phase === 'waiting') line = 'Let go, and both sides start again on your maze.';
-  else if (!r.smartDone && !late) line = `Both look for the quickest way from the blue light to the gold one. Mud is ${MUD_COST} times slower to cross.`;
-  else if (!r.smartDone) line = "The left tries every route. The right always grows from the closest square it hasn't finished.";
-  else if (!r.found && r.phase !== 'done') line = "There's no way through. Closest first already knows; trying every route is still checking.";
-  else if (r.phase === 'racing') line = `Closest first is done. The quickest way takes ${secs(r.best)}, found in ${count.format(r.smartSteps)} steps.`;
-  else if (r.phase === 'forward') line = 'Trying every route is still going. Fast-forwarding…';
-  else if (r.phase === 'done' && late && r.found) line = 'Now draw walls or mud on either maze, and watch both do the work again.';
-  else if (!r.found) line = "There's no way through. Erase a wall to open one.";
-  else if (r.capped) {
-    line = 'Trying every route stopped counting at 2 million steps, with routes still untried.';
-    more = !Number.isFinite(r.naiveBest)
-      ? "It hadn't reached the exit even once."
-      : r.naiveBest > r.best
-        ? `Its best so far takes ${secs(r.naiveBest)}. The quickest takes ${secs(r.best)}.`
-        : "Its best so far happens to match, but it can't be sure until it has tried them all.";
-  } else line = `Trying every route finished after ${count.format(r.naiveSteps)} steps, with the same answer: ${secs(r.naiveBest)}.`;
-
+  const steer = r.phase !== 'intro' && !waiting;
+  const last = BEATS.length - 1;
   return (
-    <p className="usaco-caption" aria-live="polite">
-      <span key={line + more} className="usaco-caption-in">
-        {line}
-        {more && <span className="usaco-caption-more"> {more}</span>}
-      </span>
-    </p>
+    <>
+      <p className="usaco-say" aria-live="polite">
+        {lines.was && <span key={`was${lines.n}`} className="out" aria-hidden="true">{lines.was}</span>}
+        <span key={`now${lines.n}`} className="in">{lines.now}</span>
+      </p>
+      <div className="usaco-tour" role="group" aria-label="Walkthrough" data-off={steer ? undefined : ''}>
+        <button type="button" aria-label="Previous line" disabled={!steer || r.beat === 0} onClick={back}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg>
+        </button>
+        <ol ref={dots} className="usaco-dots">
+          {BEATS.map((_, i) => (
+            <li key={i}>
+              <button type="button" aria-label={`Line ${i + 1} of ${BEATS.length}`} aria-current={i === r.beat ? 'step' : undefined}
+                data-past={i < r.beat || undefined} disabled={!steer} onClick={() => jump(i)} />
+            </li>
+          ))}
+        </ol>
+        <button type="button" aria-label="Next line" disabled={!steer || r.beat === last} onClick={next}>
+          <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3.5 10.5 8 6 12.5" /></svg>
+        </button>
+        {!r.still && (
+          <button type="button" aria-label={r.paused ? 'Play' : 'Pause'} disabled={!steer || r.beat === last} onClick={() => pause()}>
+            {r.paused || r.beat === last
+              ? <svg viewBox="0 0 16 16" aria-hidden="true"><path className="fill" d="M5 3.2v9.6L12.6 8z" /></svg>
+              : <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5.5 3.5v9M10.5 3.5v9" /></svg>}
+          </button>
+        )}
+      </div>
+    </>
   );
 }
 
@@ -267,7 +273,7 @@ function Numbers() {
   }, []);
   return (
     <dl className="usaco-nums">
-      <div><dt>steps, trying every route{capped ? ', then it stopped counting' : ''}</dt><dd ref={naive} className="slow">0</dd></div>
+      <div><dt>steps, trying every route</dt><dd ref={naive} className="slow">0</dd></div>
       <div><dt>steps, closest first</dt><dd ref={smart} className="fast">0</dd></div>
       <div><dt>times less work{capped ? ', at least' : ''}</dt><dd ref={times}>–</dd></div>
     </dl>
@@ -290,20 +296,23 @@ function MathPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
         <h2>The math</h2>
         <button type="button" className="quiet" onClick={onClose}>Close</button>
       </div>
-      <p>This maze: <b>V = {count.format(open_)}</b> open squares, <b>E = {count.format(e)}</b> moves between them. Entering open ground costs 1, entering mud costs {MUD_COST}.</p>
-      <h3>Trying every route</h3>
-      <p>A depth-first search over every simple path from start to exit, keeping the cheapest. The number of simple paths on a grid grows exponentially with its area, so the work does too. It stops at {count.format(CAP)} steps.</p>
-      <h3>Closest first: Dijkstra's algorithm</h3>
+      <p>This maze: <b>V = {count.format(open_)}</b> open squares, <b>E = {count.format(e)}</b> moves between them. Entering open ground costs 1, mud {MUD_COST}.</p>
+      <h3>Left: brute force</h3>
+      <p>A depth-first search over every simple path, keeping the cheapest. The number of simple paths grows exponentially with the grid’s area, so the work does too. It stops at {count.format(CAP)} steps.</p>
+      <h3>Right: Dijkstra’s algorithm</h3>
       <ol>
         <li>dist[start] = 0; every other square starts at ∞.</li>
         <li>Take the unfinished square u with the smallest dist. It is now final.</li>
         <li>For each open neighbour v: dist[v] = min(dist[v], dist[u] + cost(v)).</li>
         <li>Stop when the exit is final.</li>
       </ol>
-      <p>Costs are never negative, so once a square is the closest unfinished one, no later route can reach it more cheaply. With a binary heap it runs in O((V + E) log V): here at most about {count.format(bound)} basic operations.</p>
-      <p>With every cost equal to 1, a plain queue (breadth-first search) would do. Mud is what calls for the priority queue.</p>
-      <h3>How steps are counted</h3>
-      <p>One step is one square visited: walked onto, on the left; made final, on the right. Each step also checks up to four neighbours, and on the right a heap push or pop costs about log₂ V more.</p>
+      <p>Costs are never negative, so the closest unfinished square can’t get any closer later. With a binary heap: O((V + E) log V), here about {count.format(bound)} basic operations.</p>
+      <h3>Why not breadth-first search?</h3>
+      <p>If every square cost 1, a plain queue would do, in O(V + E). Mud makes costs unequal, and that calls for the priority queue.</p>
+      <h3>Counting steps</h3>
+      <p>One step is one square visited: walked onto on the left, made final on the right. Each also checks up to four neighbours; a heap push or pop adds about log₂ V.</p>
+      <h3>Where it sits in USACO</h3>
+      <p>Four divisions: Bronze, Silver, Gold, Platinum. Platinum problems combine several ideas like this one.</p>
       <h3>Dijkstra in C++, written for this page</h3>
       <pre><code>{CODE}</code></pre>
     </section>
