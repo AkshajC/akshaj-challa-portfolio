@@ -8,7 +8,8 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { get, motion, pace, spring, step } from '../../gallery/state';
 import { noise } from '../../gallery/stone';
 import { ORIGIN, RAIL, relief, RELIEF, strikeX } from './layout';
-import { BLADE, blades, bladeShow, leadOf, phases, publish, settled, smooth, story, subject, VIEWS } from './story';
+import { Alert } from './Alert';
+import { BLADE, blades, bladeShow, leadOf, phases, publish, settled, smooth, story, subject, travel, type View, VIEWS } from './story';
 
 const { lerp } = MathUtils;
 /** How quickly the scene catches up with the page, and how quickly a drag turns the surface. */
@@ -197,17 +198,19 @@ export function Story({ env }: { env: Texture }) {
     const ph = phases(story.shown);
 
     // ---- the camera for this moment of the story
-    const [a, b, c] = VIEWS;
-    const mix = (k: 'turn' | 'rise' | 'far' | 'fov') => lerp(lerp(a[k], b[k], ph.chain), c[k], ph.space);
+    // Each beat's camera hands on to the next, in order, as far as that beat has gone.
+    const went = travel(ph);
+    const mix = (pick: (v: View) => number) => went.reduce((m, t, k) => lerp(m, pick(VIEWS[k + 1]), t), pick(VIEWS[0]));
     const tall = innerWidth / innerHeight < 1.15;
-    const turn = mix('turn') + story.orbit.x * ph.chain;
-    const rise = mix('rise');
-    const far = mix('far') * (tall ? 1.18 : 1);
-    for (let k = 0; k < 3; k++) aim.setComponent(k, ORIGIN[k] + lerp(lerp(a.at[k], b.at[k], ph.chain), c.at[k], ph.space));
+    // Dragging turns the field, but not while the alert and its results hold still for reading.
+    const turn = mix((v) => v.turn) + story.orbit.x * ph.chain * (1 - ph.alert * (1 - ph.yours));
+    const rise = mix((v) => v.rise);
+    const far = mix((v) => v.far) * (tall ? 1.18 : 1);
+    for (let k = 0; k < 3; k++) aim.setComponent(k, ORIGIN[k] + mix((v) => v.at[k]));
     eye.set(Math.sin(turn) * Math.cos(rise), Math.sin(rise), Math.cos(turn) * Math.cos(rise)).multiplyScalar(far).add(aim);
     story.view.pos.copy(eye);
     story.view.quat.setFromRotationMatrix(look.lookAt(eye, aim, up));
-    story.view.fov = mix('fov');
+    story.view.fov = mix((v) => v.fov);
 
     if (!root.current) return;
     const here = near ? smooth(0.55, 1, motion.t) : 0;
@@ -285,14 +288,15 @@ export function Story({ env }: { env: Texture }) {
         shadow-bias={-0.0004}
         shadow-normalBias={0.015}
         shadow-radius={4}
-        shadow-camera-left={-4.4}
-        shadow-camera-right={4.4}
-        shadow-camera-top={3}
-        shadow-camera-bottom={-3}
+        shadow-camera-left={-5.6}
+        shadow-camera-right={5.6}
+        shadow-camera-top={3.6}
+        shadow-camera-bottom={-3.6}
         shadow-camera-near={1}
         shadow-camera-far={14}
         onUpdate={(l) => {
-          l.target.position.set(ORIGIN[0], ORIGIN[1], ORIGIN[2]);
+          // Aimed a little right of the field, so the shadow covers the subscriber wall and the results too.
+          l.target.position.set(ORIGIN[0] + 1.6, ORIGIN[1], ORIGIN[2]);
           l.target.updateMatrixWorld();
         }}
       />
@@ -315,6 +319,7 @@ export function Story({ env }: { env: Texture }) {
         {parts.panes.map((p, k) => (
           <mesh key={k} ref={(m) => void (panes.current[k] = m)} geometry={p.geometry} material={p.material} visible={false} renderOrder={2} />
         ))}
+        <Alert env={env} />
       </group>
     </>
   );

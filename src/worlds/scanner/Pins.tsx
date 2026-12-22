@@ -2,13 +2,14 @@ import { useFrame, useThree } from '@react-three/fiber';
 import { useMemo, useRef } from 'react';
 import {
   BufferAttribute, CylinderGeometry, IcosahedronGeometry, InstancedBufferAttribute, InstancedBufferGeometry, Matrix4, type Mesh, MeshDepthMaterial,
-  MeshStandardMaterial, type Object3D, type PerspectiveCamera, type Texture, Vector3, Vector4,
+  MeshStandardMaterial, type Object3D, type PerspectiveCamera, type Texture, Vector2, Vector3, Vector4,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import poses from '../../gallery/poses.json';
-import { get, motion, step } from '../../gallery/state';
+import { get, motion, spring, step } from '../../gallery/state';
+import { pulls } from './Alert';
 import {
-  CHAIN, DAYS, DEPTH, expiryZ, FLAGGED, headOf, heightOf, lane, MONEYNESS, N, ORIGIN, PREMIUM, RAIL, relief, rows, strikeX, STUD, TIME, tray, VOL_OI,
+  CHAIN, DAYS, DEPTH, expiryZ, FLAGGED, GROUP, headOf, heightOf, lane, MONEYNESS, N, ORIGIN, PREMIUM, RAIL, relief, rows, strikeX, STUD, TIME, tray, VOL_OI,
 } from './layout';
 import { blades, bladeShow, leadOf, phases, publish, setAside, smooth, story, subject } from './story';
 
@@ -48,11 +49,14 @@ attribute float aPart, aHead;
 attribute vec3 aTray, aRiver, aFeat;
 attribute vec4 aChain;
 attribute vec2 aInfo; // rank by how unusual, average cuts to be alone
+attribute float aGroup;
 uniform mat4 uTray;
 uniform vec3 uOrigin;
+uniform vec2 uPull[4];
+uniform float uGroups, uCutsOn, uThreshold, uYours, uDim, uQuiet;
 uniform vec4 uRule[${CUTS}]; // for each cut: which feature, where, whether it keeps what is below, how far its blade has come
 uniform float uSpread, uClock, uChain, uSpace, uRelief, uRed, uAlone, uFocus, uHover, uTime;
-varying float vHeat, vFade, vPart, vField, vLit;
+varying float vHeat, vFade, vPart, vField, vLit, vGroup, vSubject;
 varying vec3 vQ;
 float ease(float v) { v = clamp(v, 0.0, 1.0); return v * v * (3.0 - 2.0 * v); }
 void pin(out vec3 P, out vec3 Nrm) {
@@ -75,9 +79,15 @@ void pin(out vec3 P, out vec3 Nrm) {
   float flagged = step(aInfo.x, ${FLAGGED - 0.5});
   float subject = step(aInfo.x, 0.5);
   float heat = max(flagged * ease(uRed * 1.7 - aInfo.x / ${FLAGGED}.0 * 0.7), subject * uAlone);
+  // Your turn: red is whatever your threshold flags.
+  heat = mix(heat, smoothstep(uThreshold + 0.06, uThreshold - 0.06, aInfo.y), uYours);
   float lift = heat * 0.5 * clamp(4.0 / aInfo.y, 0.0, 1.25);
-  vec3 cb = uOrigin + vec3(aChain.x, (${PLATE_TOP.toFixed(3)} + aChain.z) * uRelief, aChain.y);
+  // In the groups chapter each k-means group drifts a little away from the others.
+  vec2 pull = uPull[int(aGroup + 0.5)] * uGroups;
+  vec3 cb = uOrigin + vec3(aChain.x + pull.x, (${PLATE_TOP.toFixed(3)} + aChain.z) * uRelief, aChain.y + pull.y);
   float tall = aChain.w * mix(${STUD.toFixed(2)}, 1.0, uSpace) + lift;
+  // While the alert goes out the rest of the field sinks low, so the one trade that sent it stands clear.
+  tall *= 1.0 - 0.72 * uDim * max(1.0 - subject, uQuiet);
 
   // Whatever the field's layout, the pins fly to it from the tray and back.
   vec3 arc = vec3(0.0, sin(m * 3.14159) * (0.5 + order * 0.7) + sin(c * 3.14159) * (0.25 + order * 0.5) * m, 0.0);
@@ -92,6 +102,9 @@ void pin(out vec3 P, out vec3 Nrm) {
     float side = r.z > 0.5 ? step(r.y, f) : step(f, r.y);
     out_ = max(out_, side * (1.0 - smoothstep(r.w - 0.05, r.w + 0.05, aChain.y)));
   }
+  out_ *= uCutsOn;
+  vGroup = aGroup;
+  vSubject = subject;
   vFade = out_ * (1.0 - heat);
   vHeat = mix(first, heat, m);
   vPart = aPart;
@@ -128,7 +141,7 @@ export function Pins({ trayRef, env }: { trayRef: React.RefObject<Object3D | nul
   const { geo, river, chain } = useMemo(() => {
     const geo = geometry(matchMedia('(max-width: 900px)').matches ? 1 : 2);
     const [trayA, river, feat, heads] = [new Float32Array(N * 3), new Float32Array(N * 3), new Float32Array(N * 3), new Float32Array(N)];
-    const [chain, info] = [new Float32Array(N * 4), new Float32Array(N * 2)];
+    const [chain, info, group] = [new Float32Array(N * 4), new Float32Array(N * 2), new Float32Array(N)];
     for (let i = 0; i < N; i++) {
       const r = rows[i];
       const p = tray(i);
@@ -140,6 +153,7 @@ export function Pins({ trayRef, env }: { trayRef: React.RefObject<Object3D | nul
       chain.set([x, z, relief.height(x, z), heightOf(r[PREMIUM])], i * 4);
       feat.set([r[PREMIUM], r[VOL_OI], r[MONEYNESS]], i * 3);
       info.set([i, r[DEPTH]], i * 2);
+      group[i] = r[GROUP];
       heads[i] = headOf(r[PREMIUM]);
     }
     geo.setAttribute('aTray', new InstancedBufferAttribute(trayA, 3));
@@ -148,6 +162,7 @@ export function Pins({ trayRef, env }: { trayRef: React.RefObject<Object3D | nul
     geo.setAttribute('aFeat', new InstancedBufferAttribute(feat, 3));
     geo.setAttribute('aInfo', new InstancedBufferAttribute(info, 2));
     geo.setAttribute('aHead', new InstancedBufferAttribute(heads, 1));
+    geo.setAttribute('aGroup', new InstancedBufferAttribute(group, 1));
     return { geo, river, chain };
   }, []);
 
@@ -156,6 +171,16 @@ export function Pins({ trayRef, env }: { trayRef: React.RefObject<Object3D | nul
       uTray: { value: new Matrix4() },
       uOrigin: { value: new Vector3(...ORIGIN) },
       uRule: { value: blades.map(() => new Vector4(0, 0, 0, -99)) },
+      uPull: { value: pulls.map(([x, z]) => new Vector2(x, z)) },
+      uGroups: { value: 0 },
+      uCutsOn: { value: 1 },
+      uThreshold: { value: story.threshold.cut },
+      uYours: { value: 0 },
+      uLook: { value: 0 },
+      uDim: { value: 0 },
+      uQuiet: { value: 0 },
+      // Each group's metal, in linear colour, and its roughness: steel, gunmetal, brass, chrome.
+      uFinish: { value: [new Vector4(0.45, 0.47, 0.5, 0.2), new Vector4(0.07, 0.075, 0.085, 0.34), new Vector4(0.62, 0.42, 0.17, 0.24), new Vector4(0.8, 0.81, 0.83, 0.08)] },
       uBlade: { value: blades.map(() => new Vector4()) },
       uSpan: { value: blades.map(() => new Vector4()) },
       uSpread: { value: 0 },
@@ -184,7 +209,7 @@ export function Pins({ trayRef, env }: { trayRef: React.RefObject<Object3D | nul
       shader.fragmentShader = shader.fragmentShader
         .replace(
           '#include <common>',
-          `#include <common>\nuniform float uLight;\nuniform vec4 uBlade[${CUTS}], uSpan[${CUTS}];\nvarying float vHeat, vFade, vPart, vField, vLit;\nvarying vec3 vQ;`,
+          `#include <common>\nuniform float uLight, uLook, uDim, uQuiet;\nuniform vec4 uBlade[${CUTS}], uSpan[${CUTS}], uFinish[4];\nvarying float vHeat, vFade, vPart, vField, vLit, vGroup, vSubject;\nvarying vec3 vQ;`,
         )
         .replace(
           '#include <color_fragment>',
@@ -192,11 +217,17 @@ export function Pins({ trayRef, env }: { trayRef: React.RefObject<Object3D | nul
 // In the alcove the pins keep their old finish; out in the world they are a little brighter steel.
 diffuseColor.rgb *= mix(vec3(1.0), vec3(1.06, 1.075, 1.08), vField);
 diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.8, 0.028, 0.01), vec3(0.3, 0.014, 0.008), vField * (1.0 - vPart)), vHeat);
+// In the groups chapter, each group in its own metal.
+vec4 finish = uFinish[int(vGroup + 0.5)];
+diffuseColor.rgb = mix(diffuseColor.rgb, finish.rgb, uLook * (1.0 - vHeat));
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.96, 0.92, 0.84), vLit * (1.0 - vHeat));`,
         )
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * (1.0 - vHeat);')
         // Polished heads on brushed shafts.
-        .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = mix(roughness, mix(0.29, 0.13, vPart) + vHeat * 0.12, vField);')
+        .replace(
+          '#include <roughnessmap_fragment>',
+          'float roughnessFactor = mix(roughness, mix(0.29, 0.13, vPart) + vHeat * 0.12, vField);\nroughnessFactor = mix(roughnessFactor, uFinish[int(vGroup + 0.5)].a, uLook * (1.0 - vHeat));',
+        )
         .replace(
           '#include <opaque_fragment>',
           `// Red heads glow hot enough to bloom; red shafts and the tray's one red pin only warm a little.
@@ -205,6 +236,10 @@ float core = pow(clamp(dot(normalize(normal), normalize(vViewPosition)), 0.0, 1.
 vec3 glow = vec3(1.0, 0.03, 0.008) * mix(0.12, 1.6 + 22.0 * core, vPart);
 outgoingLight += mix(diffuseColor.rgb * 0.22, glow, vField) * vHeat;
 outgoingLight *= uLight * (1.0 - 0.9 * vFade) * mix(1.12, 1.0, vField);
+// While the alert goes out, the field goes quiet behind the one trade that sent it.
+outgoingLight *= 1.0 - uDim * 0.85 * (1.0 - vSubject);
+// Once the results rise, the whole field steps back into the dark, the trade that sent the alert too.
+outgoingLight *= 1.0 - 0.97 * uQuiet;
 // Where a blade of glass passes through a pin, light caught in the glass rings the steel.
 float glint = 0.0;
 for (int k = 0; k < ${CUTS}; k++) {
@@ -231,7 +266,7 @@ outgoingLight += vec3(0.78, 0.97, 0.92) * min(glint, 1.0) * 0.85 * (1.0 - 0.75 *
     return [m, d];
   }, [env, uniforms]);
 
-  const work = useMemo(() => ({ at: new Vector3(), slow: 0, feat: [0, 0, 0] }), []);
+  const work = useMemo(() => ({ at: new Vector3(), slow: 0, feat: [0, 0, 0], threshold: { x: story.threshold.cut, v: 0 } }), []);
 
   useFrame((_, delta) => {
     const dt = step(delta);
@@ -257,6 +292,16 @@ outgoingLight += vec3(0.78, 0.97, 0.92) * min(glint, 1.0) * 0.85 * (1.0 - 0.75 *
     uniforms.uRelief.value = Math.max(0.02, smooth(0.15, 1, ph.chain)) * (1 - 0.85 * ph.space);
     uniforms.uRed.value = ph.red;
     uniforms.uAlone.value = ph.cut.at(-1) ?? 0;
+    uniforms.uGroups.value = ph.groups * (1 - ph.yours);
+    uniforms.uCutsOn.value = 1 - ph.groups;
+    uniforms.uLook.value = ph.groups * (1 - ph.yours);
+    uniforms.uDim.value = ph.alert * (1 - ph.yours);
+    uniforms.uQuiet.value = ph.matrix * (1 - ph.yours);
+    uniforms.uYours.value = ph.yours;
+    // Your threshold eases to where you set it, so the field re-cuts in order of how odd each trade is.
+    if (motion.still) work.threshold.x = story.threshold.goal;
+    else spring(work.threshold, story.threshold.goal, 7, dt);
+    story.threshold.cut = uniforms.uThreshold.value = work.threshold.x;
     uniforms.uFocus.value = ph.space * (1 - ph.red);
     // Each blade: the rule it cuts by, where its edge has reached, and where it stands, for the glint.
     blades.forEach((b, k) => {
@@ -277,7 +322,11 @@ outgoingLight += vec3(0.78, 0.97, 0.92) * min(glint, 1.0) * 0.85 * (1.0 - 0.75 *
 
     // ---- which trade is under the pointer, and where its card goes
     const settledTape = spread > 0.97 && ph.chain < 0.04;
-    const settledCuts = ph.space > 0.97;
+    // The field can be read when a chapter that shows it has settled: the cuts, the groups, or your turn.
+    const settledCuts = ph.space > 0.97 && ph.groups < 0.03;
+    const settledGroups = ph.groups > 0.97 && ph.alert < 0.03;
+    const settledYours = ph.yours > 0.97;
+    const settledField = settledCuts || settledGroups || settledYours;
     let best = -1;
     const cam = camera as PerspectiveCamera;
     const place = (i: number) => {
@@ -287,15 +336,19 @@ outgoingLight += vec3(0.78, 0.97, 0.92) * min(glint, 1.0) * 0.85 * (1.0 - 0.75 *
         if (age < 0.025 || age > 0.965) return null;
         v.set(ORIGIN[0] + RAIL.length / 2 - age * RAIL.length, ORIGIN[1] + RAIL.top + river[i * 3 + 2], ORIGIN[2] + river[i * 3 + 1]);
       } else {
-        const heat = i < FLAGGED ? Math.min(1, Math.max(0, ph.red * 1.7 - (i / FLAGGED) * 0.7)) : 0;
+        const red = i < FLAGGED ? Math.min(1, Math.max(0, ph.red * 1.7 - (i / FLAGGED) * 0.7)) : 0;
+        const mine = smooth(work.threshold.x + 0.06, work.threshold.x - 0.06, rows[i][DEPTH]);
+        const heat = red + (mine - red) * ph.yours;
         const lift = heat * 0.5 * Math.min(1.25, 4 / rows[i][DEPTH]);
-        v.set(ORIGIN[0] + chain[i * 4], ORIGIN[1] + (PLATE_TOP + chain[i * 4 + 2]) * uniforms.uRelief.value + chain[i * 4 + 3] + lift, ORIGIN[2] + chain[i * 4 + 1]);
+        const pull = pulls[rows[i][GROUP]];
+        const g = uniforms.uGroups.value;
+        v.set(ORIGIN[0] + chain[i * 4] + pull[0] * g, ORIGIN[1] + (PLATE_TOP + chain[i * 4 + 2]) * uniforms.uRelief.value + chain[i * 4 + 3] + lift, ORIGIN[2] + chain[i * 4 + 1] + pull[1] * g);
       }
       const d = v.distanceTo(cam.position);
       v.project(cam);
       return { x: ((v.x + 1) / 2) * size.width, y: ((1 - v.y) / 2) * size.height, r: (0.03 / d) * (size.height / 2) / Math.tan((cam.fov * Math.PI) / 360) * cam.zoom };
     };
-    if (open && story.pointer.inside && (settledTape || settledCuts)) {
+    if (open && story.pointer.inside && (settledTape || settledField)) {
       let nearest = Infinity;
       const reach = coarse?.matches ? 22 : 12;
       for (let i = 0; i < N; i++) {
@@ -311,7 +364,7 @@ outgoingLight += vec3(0.78, 0.97, 0.92) * min(glint, 1.0) * 0.85 * (1.0 - 0.75 *
       }
     }
     uniforms.uHover.value = best;
-    publish({ hover: best, chapter: settledTape ? 0 : 2 });
+    publish({ hover: best, chapter: settledTape ? 0 : settledGroups ? 3 : settledYours ? 5 : 2 });
     if (best >= 0 && story.onMove) {
       const p = place(best)!;
       story.onMove(p.x, p.y, p.r);
