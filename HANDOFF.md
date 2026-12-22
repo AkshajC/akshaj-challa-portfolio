@@ -1,12 +1,16 @@
-# Handoff: `scanner-revamp`
+# Handoff: `main`
 
-## What this branch is for
+`main` now holds two merged branches: `scanner-revamp` (e61c507) and `formula-slug-96`. Each has its own section below. Push to origin only after the owner confirms.
+
+## Scanner: `scanner-revamp` (merged)
+
+### What this branch is for
 
 It rebuilds the scanner world (the first exhibit, the options flow scanner) as a scroll-driven story called "From tape to signal". The story has six chapters and uses the gallery's HD pipeline: PBR metal and glass, HDRI reflections, AgX and soft shadows. It runs on simulated trades only. The method is real (an isolation forest and k-means on simulated data), but no company code, data or screenshots are used. "Simulated data" stays visible throughout.
 
 The branch was made from `main` at 6d59152. It has not been merged or pushed.
 
-## What's done
+### What's done
 
 The whole story is built. Every chapter is driven by one value, `story.p`, which comes from the native scroll of the text column (see `src/worlds/scanner/story.ts`).
 
@@ -37,13 +41,13 @@ These also apply across the story:
 
 Small, scanner-scoped edits were also made to `src/styles/global.css`, `src/gallery/Floor.tsx`, `src/content/exhibits.ts`, and the shared gallery files listed in commit b2740b0.
 
-## What's left
+### What's left
 
 - **Frame-rate check:** not run for chapters 4–6. Measure on AC power with Low Power Mode off. Never measure on battery or in Low Power Mode. Target: 60 fps at pace level 0 and a steady 30 at level 1. For reference, chapters 1–3 ran at about 100 fps at 1440×900.
 - **Owner review:** he has not yet reviewed the chapter 4–6 screenshots or the live page.
 - **Merge:** after his approval, merge into `main`. `main` has since gained the car #96 merge from the Formula Slug work, and a trial merge showed no conflicts.
 
-## Open issues
+### Open issues
 
 - **Claims:** the results trays are derived per 100 unusual trades from precision 0.96 and recall 0.87 (87 caught, about 4 false alarms, 13 missed), and the page says so. No true-negative count was published, so the "rightly passed" tray has no number. Don't add one.
 - **Write-up wording:** the line was changed so it no longer implies that precision and recall were measured on the same 1,500 labeled trades. That is unknown, so don't claim it.
@@ -54,7 +58,7 @@ Small, scanner-scoped edits were also made to `src/styles/global.css`, `src/gall
   - Chapter 3's hint, "Further on, … turn red", appears after the pins are already red at its resting point.
 - **Console noise:** three's deprecation warning for `THREE.Clock` comes from the library, not from this code.
 
-## Latest feedback from the owner
+### Latest feedback from the owner
 
 > Chapters 1–2 look great. Before 4–6, fix these on scanner-revamp:
 > 1. Chapter 3 glass cuts: make them real glass planes that slice THROUGH the pin field … This is the hero moment.
@@ -66,13 +70,42 @@ Small, scanner-scoped edits were also made to `src/styles/global.css`, `src/gall
 
 All four fixes are done, and chapters 4–6 are built. He has not given feedback on chapters 4–6 yet.
 
-## Ground rules for whoever continues
+### Ground rules for whoever continues
 
 - Don't merge or push until the owner approves the whole branch. Ask before any push.
 - Commit under the owner's configured git identity, with no co-author or "generated with" lines.
 - Don't touch the Formula Slug alcove or car files, the `portfolio-car` worktree, the `formula-slug-96` branch, or their processes.
 - Scanner content uses simulated data only, with nothing from the company. Never invent claims.
 
-## Exact next step
+### Exact next step
 
 Wait for the owner's review of chapters 4–6. Make any changes he asks for. Then, on AC power with Low Power Mode off, run the frame-rate check across chapters 4–6. Once he approves, merge `scanner-revamp` into `main`, and push only after he says to.
+
+## Formula Slug car #96: `formula-slug-96` (merged)
+
+### What this branch is for
+It replaces the placeholder car in the gallery's Formula Slug alcove with a model of the team's current car, #96. The car is modelled in Blender from the side-on photo `assets/formula-slug-ref/fs96-current/fs96-side.png`. That folder is gitignored and is for modelling reference only: never commit it or put it on the site. Sponsor logos stay off the car. "UC SANTA CRUZ" stays on, because it is the school, not a sponsor.
+
+### Done
+- `8050278`, `c2c7420`, `424f956`: modelled the car (`scripts/blender/fs96.py`), placed it in the alcove (`objects.py` SHOW) and re-baked niche 3.
+- `3667e32`: merged `main`, which brought in the larger Ranger 2.0. The site binaries were regenerated, and `npm run build` was clean.
+- `d8b9790`: applied the owner's realism feedback (below). The look renders and source code are done. **The site files are not rebuilt**: the live site still shows the `3667e32` car.
+  - `fs96.py`: golden satin paint; a flatter wedge nose; boxier sidepods with tumblehome (a sixth SECTIONS field); "UC SANTA CRUZ" and "96" as lettering pressed onto the body; panel gaps and fasteners; a carbon rear wing with yellow inset endplates; tyre sidewalls; a `paint_uvs()` pass after the join.
+  - `fs96_tex.py` (new): numpy-made images for the carbon weave, the paint wear and the tyre sidewall normal map, and the materials that use them.
+  - `fs96_look.py`: outdoor sun and sky lighting, Khronos PBR Neutral, and a side camera tipped 4°.
+
+- This session (after the owner approved the `d8b9790` look):
+  - `fs96.py`: the front wing's two upper flaps are now one large, steep, dark carbon flap, as in the photo. Also adds a `WEB` switch (coarser lettering, 36-sided tyres, unbevelled spokes, 8-sided fasteners, and no fasteners on lite) and `site()`, which hangs the car under an empty named `formula-slug`, as Ranger does.
+  - `fs96_web.py` (new): exports `.out/hd/fs96[-lite].glb` with the carbon, wear and sidewall textures. It re-encodes the wear picture to sRGB for glTF and squeezes the tiling UVs into 0..1, with a KHR_texture_transform putting the tiling back, so they quantize. It also averages the contact shading over smooth faces so vertices weld. Without that averaging the file was 60% larger.
+  - `objects.py` uses `fs96.site`, so `objects.glb` keeps only the car's stand. `pack-hd.py` packs `fs96`. `models.ts` loads `model('fs96')`.
+  - Niche 3 was re-baked, the site was repacked, `gallery-wide.webp` was recaptured, and `npm run build` is clean.
+  - Sizes: fs96.bin is 172 KB on desktop and 107 KB on phones (34.5k and 19.5k triangles). Ranger is 267 KB and 163 KB. Totals are 2404 KB on desktop and 1218 KB on phones, both below the totals before this session, because the car left objects.bin (524 KB → 303 KB).
+
+- The owner approved the alcove and the web model. `formula-slug-96` was merged into `main` after `scanner-revamp`. `npm run build` was run on the merged `main`, and `gallery-wide.webp` and `gallery-tall.webp` were recaptured there.
+
+### Open issues
+- **Page lighting on `/formula-slug`:** the studio light washes out the tops of the wings and tyres, which look pale grey. The model isn't the cause: the earlier car looks the same. Fix it when building the Formula Slug world.
+- **No driver yet.**
+
+### Exact next step
+Push `main` only after the owner confirms. Before pushing, check that every commit in `git log origin/main..main` is by Akshaj Challa with the noreply email and has no Co-Authored or Claude lines.
