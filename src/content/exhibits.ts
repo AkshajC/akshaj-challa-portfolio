@@ -21,7 +21,7 @@ export const exhibits: Exhibit[] = [
     summary: 'I pitched an options alert system to the CEO and CTO, then led 19 interns to build it. It shipped to about 900 subscribers.',
     points: [
       'Flags likely institutional trades in 120,000 options contracts a day, using an isolation forest and k‑means.',
-      'About 90% accurate on 1,500 labeled trades: precision 0.96, recall 0.87. That is 27 points above a simple volume rule.',
+      'About 90% accurate on 1,500 labeled trades, 27 points above a simple volume rule. In testing, precision 0.96 and recall 0.87.',
       'I designed the Python backend that takes in data, scores it and sends alerts, with retries when a source fails.',
     ],
     links: [{ label: 'See the options data API', href: 'https://github.com/AkshajC/options-data-api' }],
