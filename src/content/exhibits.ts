@@ -24,7 +24,7 @@ export const exhibits: Exhibit[] = [
       'About 90% accurate on 1,500 labeled trades, 27 points above a simple volume rule. In testing, precision 0.96 and recall 0.87.',
       'I designed the Python backend that takes in data, scores it and sends alerts, with retries when a source fails.',
     ],
-    links: [{ label: 'See the options data API', href: 'https://github.com/AkshajC/options-data-api' }],
+    links: [{ label: 'My open-source rebuild: options data API', href: 'https://github.com/AkshajC/options-data-api' }],
   },
   {
     slug: 'haggler',

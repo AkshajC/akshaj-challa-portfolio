@@ -172,7 +172,7 @@ export default function ScannerWorld() {
         <section className="chapter" data-at={3}>
           <div className="chapter-text">
             <h2>The groups</h2>
-            <p>K-means sorts the same trades into four groups by size, volume, strike and expiry. Three are everyday flow. The fourth, {GROUPS[3].n} large trades far above the price, holds every red one.</p>
+            <p>In this demo, k-means sorts the same trades into four groups by size, volume, strike and expiry. Three are everyday flow. The fourth, {GROUPS[3].n} large trades far above the price, holds every red one.</p>
             <p className="hint"><span className="by-mouse">Point at a pin to see its group.</span><span className="by-touch">Tap a pin to see its group.</span></p>
           </div>
         </section>
@@ -209,7 +209,7 @@ function CutReadout() {
   return (
     <div className="readout-cuts" aria-live="polite">
       <p className="big">{made === 0 ? 'Follow the largest pin' : done ? `Alone after ${steps.length} cuts` : sayCut(steps[made - 1])}</p>
-      <p>{done ? `Across all 300 trees it averages ${cutsOf(rows[subject.row][DEPTH])}. A typical trade needs ${cutsOf(TYPICAL)}.` : `${count.format(left)} ${left === 1 ? 'trade' : 'trades'} still beside it.`}</p>
+      <p>{done ? `Across this demo's 300 trees it averages ${cutsOf(rows[subject.row][DEPTH])}. A typical trade needs ${cutsOf(TYPICAL)}.` : `${count.format(left)} ${left === 1 ? 'trade' : 'trades'} still beside it.`}</p>
       <p className="hint">
         {`Further on, the ${FLAGGED} trades that come apart soonest, in ${cutsOf(rows[0][DEPTH])} to ${cutsOf(rows[FLAGGED - 1][DEPTH])} cuts, turn red. `}
         <span className="by-mouse">Point at a pin to see its count.</span>
@@ -291,7 +291,7 @@ function TradeCard() {
       ) : last.current.chapter === 2 || last.current.chapter === 5 ? (
         <>
           <p className="card-title">{`Alone after ${cutsOf(rows[i][DEPTH])} cuts`}</p>
-          <p>{`On average across the forest's 300 trees. A typical trade needs ${cutsOf(TYPICAL)}.`}</p>
+          <p>{`On average across this demo's 300 trees. A typical trade needs ${cutsOf(TYPICAL)}.`}</p>
           <p className="card-note">{`${title}. Simulated trade, ranked ${count.format(i + 1)} of ${count.format(N)}.`}</p>
         </>
       ) : (
