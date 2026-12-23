@@ -1,14 +1,14 @@
 import { useFrame } from '@react-three/fiber';
 import { useEffect, useMemo, useRef } from 'react';
 import {
-  HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, type Object3D, PerspectiveCamera, PlaneGeometry, ShaderMaterial, Vector3, WebGLRenderTarget,
+  HalfFloatType, LinearMipmapLinearFilter, Matrix4, Mesh, type Object3D, type Texture, PerspectiveCamera, PlaneGeometry, ShaderMaterial, Vector3, WebGLRenderTarget,
 } from 'three';
+import { drops } from './floor/Drops';
+import { waves } from './floor/Waves';
 import { small } from './models';
 import { motion, pace, step } from './state';
 import { FLOOR, noise } from './stone';
 
-// Fixed points in metres, so a ring stays on the same patch of water as the camera moves.
-const drops = [[-3.8, 3.62], [-2.52, 3.94], [-1.18, 3.55], [-0.16, 4.12], [1.06, 3.67], [2.46, 4.03], [3.7, 3.55]];
 const wetStone = matchMedia('(max-width: 900px), (pointer: coarse) and (max-height: 600px)');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -16,22 +16,11 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const fragment = /* glsl */ `
 uniform sampler2D map;
 uniform float uTime, uTall, uMist, uOpen, uCrisp, uWater;
-uniform vec3 uDrop;
+uniform sampler2D field;
+uniform float uWaves;
 varying vec4 vAt;
 varying vec3 vWorld;
 ${noise}
-// Slope of a short wave packet travelling across the floor in metres.
-vec2 ripple(vec2 p) {
-  float age = uDrop.z;
-  if (age <= 0.0 || age >= 3.2) return vec2(0.0);
-  vec2 d = p - uDrop.xy;
-  float r = length(d);
-  float crest = r - age * 0.54;
-  float packet = 1.0 - smoothstep(0.03, 0.32, abs(crest + 0.08));
-  float fade = smoothstep(0.0, 0.18, age) * (1.0 - smoothstep(0.3, 3.2, age));
-  float slope = sin(crest * 27.0) * packet * fade;
-  return d / max(0.06, r) * slope;
-}
 void main() {
   vec2 at = vAt.xy / vAt.w;
   float away = clamp((vWorld.z + 0.1) / 5.5, 0.0, 1.0);
@@ -40,10 +29,15 @@ void main() {
   vec2 reach = (vec2(0.0035, 0.017) * (0.18 + 1.6 * away) + 0.0004) * vec2(1.0, uTall) * mix(1.0, 0.2, uCrisp);
   vec2 slope = vec2(0.0);
   if (uWater > 0.0) {
-    // Keep the edges near the stone legible, then soften them towards the viewer.
-    reach *= mix(1.0, 0.14 + 0.18 * away * away, uWater);
-    slope = ripple(vWorld.xz) * uWater;
-    at += slope * vec2(-0.004, 0.009 * uTall);
+    // A soft reflection across the room resolves into finer detail in the foreground.
+    vec2 blur = mix(vec2(0.0028, 0.010), vec2(0.0005, 0.001), smoothstep(0.1, 0.95, away));
+    reach = mix(reach, blur * vec2(1.0, uTall), uWater);
+    if (uWaves > 0.0) {
+      vec2 uv = (vWorld.xz + vec2(8., 1.)) / vec2(16., 8.);
+      slope = texture2D(field, uv).ba * uWaves * uWater;
+      // The mirrored camera reverses the horizontal axis.
+      at += clamp(slope * vec2(-0.14, 0.30), -0.025, 0.025) * vec2(1.0, uTall);
+    }
   }
   // Each sample reads a smaller copy of the reflection, wide enough to meet its neighbours, so a few are enough.
   float lod = max(0.0, log2(reach.y * float(textureSize(map, 0).y) * 0.6));
@@ -58,11 +52,14 @@ void main() {
     total += w;
   }
   float stone = mix(0.6, mix(0.06, 0.2, uOpen), pow(away, mix(0.6, 1.0, uOpen))) * mix(1.0, 0.42, uCrisp);
-  float water = mix(0.38, 0.045, smoothstep(0.0, 1.0, away));
+  vec3 normal = normalize(vec3(-slope.x, 1., -slope.y));
+  vec3 view = normalize(cameraPosition - vWorld);
+  float grazing = 1.0 - clamp(dot(normal, view), 0.0, 1.0);
+  float fresnel = 0.02 + 0.98 * pow(grazing, 5.0);
+  float water = mix(0.70, 0.32, away) * fresnel;
   vec3 c = sum / total * mix(stone, water, uWater);
-  // The side tipped towards the room briefly catches the cool light above the shelves.
-  c *= 1.0 + 0.62 * slope.y;
-  c += vec3(0.017, 0.0172, 0.018) * max(0.0, slope.y);
+  // A tilted crest can catch a little of the cool room light.
+  c += vec3(0.95, 0.97, 1.0) * min(0.03, max(0.0, slope.y) * 0.60);
   float drift = 0.35 + 0.4 * noise(vWorld.xz * vec2(0.55, 1.0) + vec2(uTime * 0.05, 0.0)) + 0.35 * noise(vWorld.xz * vec2(1.7, 2.4) - vec2(uTime * 0.08, 0.0));
   c += vec3(0.018, 0.0184, 0.0195) * exp(-max(vWorld.z, 0.0) * 1.25) * drift * uMist;
   gl_FragColor = vec4(c, 1.0);
@@ -86,12 +83,15 @@ const HALF = new Matrix4().set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0
  * `hide` is left out of the reflection and `show` stands in for it.
  */
 export function Floor({ hide, show, skip }: { hide: Object3D; show: Object3D; skip: React.RefObject<Object3D | null> }) {
+  const rain = useMemo(drops, []);
+  const simulation = useRef<ReturnType<typeof waves> | null>(null);
+  const clock = useRef(0);
   const { mesh, target, eye, uniforms } = useMemo(() => {
-    const target = new WebGLRenderTarget(small ? 640 : 1152, small ? 384 : 448, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, samples: 4 });
+    const target = new WebGLRenderTarget(small ? 640 : 1792, small ? 384 : 576, { type: HalfFloatType, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, samples: 4 });
     const uniforms = {
       map: { value: target.texture }, uAt: { value: new Matrix4() }, uTime: { value: 0 }, uTall: { value: 1 },
       uMist: { value: 1 }, uOpen: { value: 0 }, uCrisp: { value: 0 },
-      uWater: { value: 0 }, uDrop: { value: new Vector3(0, 0, -1.4) },
+      uWater: { value: 0 }, uWaves: { value: 0 }, field: { value: null as Texture | null },
     };
     const mesh = new Mesh(new PlaneGeometry(60, 16), new ShaderMaterial({ vertexShader: vertex, fragmentShader: fragment, uniforms }));
     mesh.rotation.x = -Math.PI / 2;
@@ -100,46 +100,61 @@ export function Floor({ hide, show, skip }: { hide: Object3D; show: Object3D; sk
     eye.matrixAutoUpdate = eye.matrixWorldAutoUpdate = false;
     return { mesh, target, eye, uniforms };
   }, []);
-  useEffect(() => () => target.dispose(), [target]);
+  useEffect(() => () => {
+    target.dispose();
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+    rain.dispose();
+    simulation.current?.dispose();
+    simulation.current = null;
+  }, [target, mesh, rain]);
 
   const seam = useMemo(() => new Vector3(), []);
   const hidden = useMemo(() => [] as Object3D[], []);
   const drawn = useRef(0);
-  const nextDrop = useRef(0);
   useFrame(({ gl, scene, camera }, delta) => {
-    // At 30 frames a second the reflection is drawn smaller and without smoothing. It is blurred on the floor anyway.
+    // At 30 fps keep the planar camera but use a smaller target without MSAA.
     if (drawn.current !== pace.level) {
       drawn.current = pace.level;
       const light = pace.level > 0;
-      target.setSize(Math.round((small ? 640 : 1152) * (light ? 0.66 : 1)), Math.round((small ? 384 : 448) * (light ? 0.66 : 1)));
+      if (small) target.setSize(light ? 422 : 640, light ? 253 : 384);
+      else target.setSize(light ? 1024 : 1792, light ? 352 : 576);
       target.samples = light ? 0 : 4;
       target.dispose();
     }
     const dt = step(delta);
     const phone = wetStone.matches;
     const still = phone || reduced.matches;
-    const drop = uniforms.uDrop.value;
-    uniforms.uWater.value = phone ? 0 : 1 - Math.min(1, motion.t * 3);
-    if (still || uniforms.uWater.value === 0) {
-      drop.z = -1.4;
-      nextDrop.current = 0;
+    const water = phone ? 0 : 1 - Math.min(1, motion.t * 3);
+    uniforms.uWater.value = water;
+    camera.updateMatrixWorld();
+    uniforms.uWaves.value = 0;
+    if (still || water === 0) {
+      clock.current = 0;
+      rain.reset();
+      simulation.current?.reset();
     } else {
-      // The third component is age in seconds. Leave several seconds of stillness between drops.
-      drop.z += dt;
-      if (drop.z >= nextDrop.current) {
-        const nearby = drops
-          .filter(([x]) => x !== drop.x)
-          .sort(([a], [b]) => Math.abs(a - motion.x) - Math.abs(b - motion.x));
-        const [x, z] = nearby[Math.floor(Math.random() * 2)];
-        drop.set(x, z, 0);
-        nextDrop.current = 8 + Math.random() * 6;
+      clock.current += dt;
+      const now = clock.current;
+      rain.advance(camera, now, water);
+      const age = now - rain.hit.z;
+      if (age < 3.95) {
+        const light = pace.level > 0;
+        // Finish any existing waves before switching grids.
+        if (!simulation.current || (simulation.current.light !== light && age <= dt)) {
+          simulation.current?.dispose();
+          simulation.current = waves(light);
+        }
+        uniforms.field.value = simulation.current.advance(gl, now, rain.hit);
+        uniforms.uWaves.value = Math.min(1, (3.95 - age) / 0.65);
+      } else {
+        simulation.current?.reset();
       }
     }
     if (!still) uniforms.uTime.value += dt;
     uniforms.uMist.value = 1 - motion.t;
     uniforms.uOpen.value = motion.t;
     uniforms.uCrisp.value = motion.subject === 0 ? motion.t : 0;
-    camera.updateMatrixWorld();
     // From the bottom of the screen up to where the floor meets the wall.
     const top = Math.min(1, seam.set(camera.position.x, FLOOR, -0.2).project(camera).y + 0.04);
     if (top <= -1) return;
@@ -169,5 +184,5 @@ export function Floor({ hide, show, skip }: { hide: Object3D; show: Object3D; sk
     show.visible = false;
     for (const o of hidden) o.visible = true;
   }, 0.5);
-  return <primitive object={mesh} />;
+  return <><primitive object={mesh} /><primitive object={rain.mesh} /></>;
 }
