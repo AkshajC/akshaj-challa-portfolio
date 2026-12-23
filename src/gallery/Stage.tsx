@@ -6,6 +6,7 @@ import { studio, surroundings } from './env';
 import { Drive } from '../worlds/formula-slug/Scene';
 import { Story } from '../worlds/scanner/Scene';
 import { Usaco } from '../worlds/usaco/Scene';
+import { VexScene } from '../worlds/vex/Scene';
 import { Exhibits, type Glass, warm } from './Exhibits';
 import { Finish } from './finish';
 import { Floor } from './Floor';
@@ -43,6 +44,7 @@ function World() {
       <Story env={front} />
       <Drive env={front} nodes={nodes} />
       <Usaco env={front} />
+      <VexScene env={front} robot={nodes.vex} />
       {glass && <Ready />}
     </>
   );

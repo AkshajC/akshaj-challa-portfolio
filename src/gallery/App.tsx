@@ -9,9 +9,10 @@ const worlds: Record<string, React.LazyExoticComponent<() => React.ReactNode>> =
   scanner: lazy(() => import('../worlds/scanner')),
   'formula-slug': lazy(() => import('../worlds/formula-slug')),
   usaco: lazy(() => import('../worlds/usaco')),
+  vex: lazy(() => import('../worlds/vex')),
 };
 /** Worlds that write their own column beside the scene, in place of the plain write-up. */
-const COLUMN = new Set(['scanner', 'formula-slug', 'usaco']);
+const COLUMN = new Set(['scanner', 'formula-slug', 'usaco', 'vex']);
 /** Where the labels sit, as a share of the window's height, and the least room they keep above the name. */
 const [LABEL_TOP, LABEL_GAP] = [0.715, 12];
 

@@ -1,0 +1,59 @@
+/* The VEX world: a column beside the field, a headline over it and the walkthrough card (shared with Formula Slug) below. */
+.world:has(.vex-column)::before { content: ''; grid-area: 1 / 1 / 2 / 3; pointer-events: none; background: linear-gradient(90deg, rgb(0 0 0 / 0.86), rgb(0 0 0 / 0.6) calc(var(--panel) * 0.8), transparent calc(var(--panel) + 5rem)); }
+.world:has(.vex-column) { --color-ash: #c9c4b8; }
+.vex-column { grid-area: 1 / 1; position: relative; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; display: flex; flex-direction: column; gap: 0.85rem; padding: 5rem 1rem 1.75rem clamp(1.25rem, 2.8vw, 2.5rem); line-height: 1.5; mask-image: linear-gradient(transparent 4rem, #000 5.5rem); }
+.vex-column::-webkit-scrollbar { display: none; }
+.vex-column > * { flex-shrink: 0; }
+.vex-column > :first-child { margin-top: auto; }
+.vex-column > :last-child { margin-bottom: auto; }
+.vex-tag { align-self: flex-start; font-size: 0.8125rem; color: var(--color-ash); padding: 0.2rem 0.7rem; border-radius: 99px; box-shadow: inset 0 0 0 1px rgb(233 226 212 / 0.24); }
+.vex-modes { margin-top: 0.2rem; }
+.vex-numbers { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.vex-numbers thead th { font-size: 0.8125rem; font-weight: 600; color: var(--color-ash); text-align: right; padding-bottom: 0.25rem; }
+.vex-numbers tbody th { text-align: left; font-weight: 500; color: #d8d2c5; font-size: 0.9375rem; padding-right: 0.5rem; }
+.vex-numbers td { text-align: right; font-size: 1.125rem; color: #a9a396; padding-left: 0.75rem; white-space: nowrap; }
+.vex-numbers td.big { font-size: 1.75rem; font-weight: 700; color: var(--color-bone); letter-spacing: -0.01em; line-height: 1.25; }
+.vex-numbers tfoot td { text-align: left; font-size: 0.8125rem; line-height: 1.4; color: var(--color-ash); padding: 0.35rem 0 0; white-space: normal; }
+.vex-controls { display: grid; gap: 0.7rem; }
+.vex-slider { display: grid; gap: 0.15rem; font-weight: 600; }
+.vex-slider > span:first-child { display: flex; justify-content: space-between; }
+.vex-slider output { color: #ff8a73; font-variant-numeric: tabular-nums; }
+.vex-slider input { width: 100%; height: 1.75rem; accent-color: var(--color-flag); cursor: pointer; }
+.vex-slider .hint, .vex-controls > .hint { display: flex; justify-content: space-between; font-size: 0.8125rem; font-weight: 400; color: var(--color-ash); }
+.vex-buttons { display: flex; gap: 0.6rem; flex-wrap: wrap; }
+.vex-button { min-height: 2.75rem; padding: 0 1.1rem; border-radius: 99px; background: var(--color-bone); color: var(--color-night); font-weight: 650; transition: scale 140ms var(--ease-out); }
+.vex-button:active { scale: 0.97; }
+.vex-button.quietish { background: transparent; color: var(--color-bone); box-shadow: inset 0 0 0 1px rgb(233 226 212 / 0.3); }
+.vex-math { display: grid; gap: 0.4rem; }
+.vex-math > .quiet { justify-self: start; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--color-ash); }
+.vex-math-body { display: grid; gap: 0.8rem; padding: 0.9rem 1rem; border-radius: 10px; background: rgb(20 22 26 / 0.85); box-shadow: inset 0 0 0 1px rgb(233 226 212 / 0.1); }
+.vex-math-body dl { display: grid; grid-template-columns: 1fr auto; gap: 0.3rem 0.8rem; font-size: 0.875rem; }
+.vex-math-body dt { color: var(--color-ash); }
+.vex-math-body dd { color: var(--color-bone); text-align: right; font-variant-numeric: tabular-nums; }
+.vex-wheels { display: grid; grid-template-columns: 1fr; gap: 0.25rem; font-size: 0.875rem; color: var(--color-ash); }
+.vex-wheels p { display: flex; justify-content: space-between; }
+.vex-wheels p span { color: var(--color-bone); font-variant-numeric: tabular-nums; }
+.vex-bar { position: relative; height: 6px; border-radius: 3px; background: rgb(233 226 212 / 0.12); margin-bottom: 0.3rem; }
+.vex-bar::before { content: ''; position: absolute; left: 50%; top: -3px; bottom: -3px; width: 1px; background: rgb(233 226 212 / 0.35); }
+.vex-bar::after { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; width: 50%; border-radius: 3px; background: #ff8a73; transform-origin: left center; transform: scaleX(var(--v, 0)); }
+.vex-math-body .hint { font-size: 0.8125rem; line-height: 1.5; color: var(--color-ash); }
+.vex-area { grid-area: 1 / 2; }
+.vex-area[data-over='1'] { cursor: grab; }
+.vex-area[data-drag='1'] { cursor: grabbing; }
+.vex-clip { position: absolute; top: 4.6rem; right: clamp(1.25rem, 2.8vw, 2.5rem); width: 13.5rem; pointer-events: auto; border-radius: 10px; overflow: hidden; background: #0d0d0d; box-shadow: 0 0 0 1px rgb(233 226 212 / 0.14); }
+.vex-clip video { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; }
+.vex-clip figcaption { font-size: 0.8125rem; color: var(--color-ash); padding: 0.35rem 0.65rem 0.45rem; }
+.vex-mark { visibility: visible; transform: translate(-50%, calc(-100% - 0.6rem)); padding: 0.25rem 0.6rem 0.3rem; font-size: 0.9375rem; transition: opacity 200ms ease; }
+.vex-modes button { font-size: 0.875rem; }
+.vex-over .fs-head { right: 17rem; }
+@media (max-aspect-ratio: 115/100) {
+  .world:has(.vex-column)::before { content: none; }
+  .vex-column { grid-area: 2 / 1; background: var(--color-night); padding: 0.75rem 1.25rem 2rem; mask-image: none; }
+  .vex-column > :first-child { margin-top: 0; }
+  .vex-area { grid-area: 1 / 1; }
+  .vex-clip { position: static; width: 100%; }
+  .vex-over .fs-head { right: 1.25rem; }
+  .vex-story .fs-dots button { width: 1rem; }
+  .vex-slow { display: none; }
+  .vex-mark { font-size: 0.8125rem; }
+}
