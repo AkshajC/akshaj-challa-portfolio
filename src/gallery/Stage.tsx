@@ -4,6 +4,7 @@ import { Suspense, use, useEffect, useMemo, useRef, useState } from 'react';
 import { Color, type Group, NoToneMapping, type Object3D, PCFShadowMap } from 'three';
 import { studio, surroundings } from './env';
 import { Drive } from '../worlds/formula-slug/Scene';
+import { Haggler } from '../worlds/haggler/Scene';
 import { Story } from '../worlds/scanner/Scene';
 import { Usaco } from '../worlds/usaco/Scene';
 import { Exhibits, type Glass, warm } from './Exhibits';
@@ -43,6 +44,7 @@ function World() {
       <Story env={front} />
       <Drive env={front} nodes={nodes} />
       <Usaco env={front} />
+      <Haggler env={front} nodes={nodes} />
       {glass && <Ready />}
     </>
   );

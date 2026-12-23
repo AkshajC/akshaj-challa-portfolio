@@ -185,3 +185,30 @@ The world uses the default world camera: it registers no entry in `views` (see "
 ### Ground rules
 - The owner approved the walkthrough, the screenshots and the page's claims. The branch was merged into `main` after Formula Slug; push only after the owner says to.
 - Commit as the owner only, with no co-author or "generated with" lines.
+
+## Haggler world: `t3/build-haggler-world` (not merged, waiting for the owner's review)
+
+### What this branch is for
+The world is concept B from the pitch ("scout, fair price, then haggle three sellers at once"), ending in concept C (the visitor plays the seller). On a stone plinth out to the left of the wall, 40 listing cards fall onto a price ruler, a copper band and pin mark the fair price (the middle half of the asking prices, $255–$310, median $275), then three picks fly to the alcove's split-flap board, whose cells really flip. The page shows the three conversations, with the agent's reason under each of its messages. At the last line the visitor can play the seller against the same rules.
+
+It is labelled "Example run": listings, sellers and messages are made up, and simple rules stand in for the model (no API calls, no keys). The strategy (anchor low, cite comparable listings, concede in shrinking steps, walk away) comes from the owner's brief. The pipeline and the decision shape (action, offer_amount, message, reasoning) come from the Haggler repo's early scaffold.
+
+### Files
+Everything is in `src/worlds/haggler/`:
+- `deal.ts`: the listings, the fair price, the rules, one `Talk` per seller, the replay's script, and the visitor's reply choices. No imports, so `node` can run it.
+- `story.ts`: the walkthrough's 10 lines, its one clock (`story.t`), controls, the game, and `views.haggler`.
+- `flaps.ts`: the split-flap cells (a printed drum and falling cards).
+- `cards.ts`: the 40 cards, drawn on one canvas.
+- `Scene.tsx`: plinth, ruler, cards, the board (the gallery's model with its printed prices hidden), light, camera and label positions.
+- `index.tsx` and `haggler.css`: the page. It reuses the Formula Slug world's `fs-` classes from `global.css`.
+
+Shared files touched: `App.tsx` (worlds map and COLUMN) and `Stage.tsx` (mounts `<Haggler>`). `exhibits.ts` is unchanged; the details line adds "YC AgentPhone Hackathon" in the world itself.
+
+### Camera
+It uses `views` (the world camera hook): three shots (wide, table, board), each fitted to the free part of the screen the page measures (`story.frame`).
+
+### Checks so far
+- `npm run build`: 0 errors, 0 warnings.
+- `deal.ts` swept over every reply sequence in the game: 145 games, all end, it never pays more than its $295 limit.
+- Screenshots: desktop 1440×900 and phone 390×844 at `__pace.level` 0, one at level 1 (30 fps), reduced motion, math and details open, the game.
+- Not measured: the frame rate on real hardware.
