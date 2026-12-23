@@ -105,6 +105,9 @@ export function beats(): Beat[] {
     });
     lines.sort((a, b) => a.t - b.t);
   }
+  // Halfway between the line before the finish and the finish itself.
+  const end = lines.findIndex((b) => b.t === p.time);
+  lines.splice(end, 0, { t: (lines[end - 1].t + p.time) / 2, text: 'This is the same technique our real robot runs in competition.' });
   return lines;
 }
 

@@ -126,7 +126,7 @@ export default function VexWorld() {
       </div>
       <div className="vex-column">
         <Back />
-        <p className="vex-tag">A simulation of the technique, not our team’s code</p>
+        <p className="vex-tag">Pure pursuit is what our real autonomous code uses; this is a simulation of it.</p>
         <Modes />
         <Numbers />
         <Controls />
